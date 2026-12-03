@@ -55,6 +55,18 @@ def _intake_json_with_null(field: str) -> str:
     return json.dumps({**json.loads(VALID_INTAKE_JSON), field: None})
 
 
+# Whitespace only: DESIGN.md 5.1 says empty text skips the LLM.
+BLANK_APP = {**RAW_APP, "text": "   "}
+
+
+class _ExplodingLLM:
+    def complete(self, system: str, user: str):
+        raise AssertionError("LLM should not be called when the application text is empty")
+
+
+_exploding_llm = _ExplodingLLM()
+
+
 # Applicant asks for auto insurance, which this pipeline doesn't support (DESIGN.md 5.1).
 AUTO_COVERAGE_INTAKE_JSON = json.dumps({**json.loads(VALID_INTAKE_JSON), "coverage_type": "auto"})
 
@@ -86,3 +98,8 @@ def test_intake_agent_unsupported_coverage_type_is_in_missing_fields():
     result = intake_agent(RAW_APP, llm=FakeLLM([AUTO_COVERAGE_INTAKE_JSON]))
 
     assert "coverage_type" in result["missing_fields"]
+
+
+# ---------- empty application ----------
+def test_intake_agent_empty_text_does_not_call_llm():
+    intake_agent(BLANK_APP, llm=_exploding_llm)  # raises if the LLM is called
