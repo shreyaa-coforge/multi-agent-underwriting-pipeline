@@ -190,8 +190,8 @@ can update this file. Fakes used by more than one test file live in `tests/conft
 | `store` | isolated resource | CaseStore on disk | `CaseStore(tmp_path)`, fresh per test |
 
 `FaultInjectingLLM` (DESIGN.md 8.7) is not a test fake. It is the real-run wrapper that
-`run_pipeline.py` puts around the risk agent's `LLMClient` to raise `LLMTimeoutError` for a
-chosen `application_id`. Its own behaviour is tested like any unit, with `FakeLLM` as the
+`run_pipeline.py` gives the risk agent (through `AgentModels`) for one chosen application,
+raising `LLMTimeoutError` for its first `fail_times` calls. Its own behaviour is tested like any unit, with `FakeLLM` as the
 wrapped client. Orchestrator tests use `FakeLLM`, not `FaultInjectingLLM`.
 
 Spy example (records calls, then one assert):
@@ -313,8 +313,8 @@ written in DESIGN.md before the test is written. If it isn't there yet, ask.
 - [ ] `FallbackLLM`: primary raises `LLMConfigError`, it propagates and the fallback is never called
 - [ ] `FallbackLLM`: both fail, the error propagates
 - [ ] `build_llm`: `LLM_PROVIDER` selects the adapters described in DESIGN.md section 6
-- [ ] `FaultInjectingLLM`: the chosen `application_id` raises `LLMTimeoutError` for the configured number of calls
-- [ ] `FaultInjectingLLM`: any other `application_id` passes through to the wrapped client
+- [ ] `FaultInjectingLLM`: the first `fail_times` calls raise `LLMTimeoutError`
+- [ ] `FaultInjectingLLM`: later calls pass through to the wrapped client
 
 **Models (`models.py`)**
 - [ ] valid data builds each model
@@ -333,7 +333,10 @@ written in DESIGN.md before the test is written. If it isn't there yet, ask.
 
 **Intake**
 - [ ] each required field from DESIGN.md section 5 is listed in `missing_fields` when absent (parametrize)
-- [ ] odd formats are normalized ("built in the 90s", "350k")
+- [ ] unambiguous formats are normalized ("350k"); ambiguous ones stay null ("built in the 90s")
+- [ ] a value whose evidence is not in the application text is nulled
+- [ ] `missing_fields` is computed in code, not taken from the LLM
+- [ ] `coverage_type` is extracted as stated
 - [ ] empty application text does not call the LLM (`_exploding_llm`)
 - [ ] empty application text lists every required field in `missing_fields`
 - [ ] unsupported coverage (for example auto) is listed as missing
@@ -354,7 +357,10 @@ written in DESIGN.md before the test is written. If it isn't there yet, ask.
 - [ ] `risk` is `None`: LLM is not called (`_exploding_llm`, separate test)
 - [ ] `missing_fields` not empty: returns `refer` (G2)
 - [ ] `missing_fields` not empty: LLM is not called (`_exploding_llm`, separate test)
-- [ ] guardrails are checked in the order G2, G1, G3; when both G2 and G1 apply, `guardrail_applied` is G2
+- [ ] unsupported `coverage_type`: returns `refer` (G6)
+- [ ] `critical_data_gaps` not empty: returns `refer` (G4)
+- [ ] `material_discrepancies` not empty: returns `refer` (G5)
+- [ ] guardrails are checked in the order G6, G2, G1, G4, G5, G3; when both G2 and G1 apply, `guardrail_applied` is G2
 - [ ] `risk_level` is `high` and the LLM says `approve`: overridden to `refer` (G3)
 - [ ] when a guardrail fires, `guardrail_applied` names the rule
 - [ ] LLM returns a decision outside the allowed set: raises `InvalidLLMOutputError`, never passes through
@@ -373,6 +379,9 @@ written in DESIGN.md before the test is written. If it isn't there yet, ask.
 - [ ] cost is computed from token counts (`pytest.approx`)
 - [ ] `provider`, `model`, `fallback_used`, and `primary_error` are recorded from `LLMResponse`
 - [ ] a step that skips the LLM (a guardrail) logs zero tokens and no model
+- [ ] usage the provider did not return is `null`, not zero, and so are the totals
+- [ ] a malformed answer's tokens are still traced
+- [ ] the `case_summary` line records `wall_clock_ms`
 
 **Orchestrator**
 - [ ] happy path ends with `status == "complete"`
@@ -391,7 +400,7 @@ written in DESIGN.md before the test is written. If it isn't there yet, ask.
 - [ ] the trace records `fallback_used` when the fallback model answered
 - [ ] context bleed: the second case holds no data from the first
 - [ ] one failing case does not stop the next case in a batch
-- [ ] scenarios 12 and 13 run through `FaultInjectingLLM` reach the same outcomes as their `FakeLLM` tests
+- [ ] recommendation fails every attempt: the orchestrator writes the `recommendation_failed` referral
 
 **Mock data (guard the test data)**
 - [ ] every sample application has a unique ID
