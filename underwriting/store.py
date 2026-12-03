@@ -22,7 +22,10 @@ class CaseStore:
         os.replace(tmp_path, path)
 
     def load(self, case_id: str) -> dict[str, Any]:
-        return json.loads(self._path(case_id).read_text())
+        path = self._path(case_id)
+        if not path.exists():
+            raise CaseNotFoundError(f"No case record for case_id {case_id!r}")
+        return json.loads(path.read_text())
 
     def _path(self, case_id: str) -> Path:
         return self.root / f"{case_id}.json"
