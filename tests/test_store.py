@@ -16,3 +16,10 @@ def test_case_store_load_returns_saved_record(store):
     store.save(CASE)
 
     assert store.load("APP-001") == CASE
+
+
+def test_case_store_save_twice_overwrites_instead_of_duplicating(store):
+    store.save(CASE)
+    store.save({**CASE, "status": "complete"})
+
+    assert store.load("APP-001")["status"] == "complete"
