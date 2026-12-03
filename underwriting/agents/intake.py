@@ -15,6 +15,7 @@ REQUIRED_FIELDS = [
     "construction_type",
     "dwelling_coverage_amount",
 ]
+SUPPORTED_COVERAGE = "homeowners"
 
 SYSTEM_PROMPT = """You extract facts from a property insurance application.
 
@@ -45,5 +46,8 @@ def intake_agent(raw_application: dict[str, Any], llm: LLMClient) -> dict[str, A
     # Both are set in code; any values the LLM returned for them are ignored.
     fields["applicant_id"] = raw_application["applicant_id"]
     fields["missing_fields"] = [name for name in REQUIRED_FIELDS if fields.get(name) is None]
+    coverage = fields.get("coverage_type")
+    if coverage is not None and coverage != SUPPORTED_COVERAGE:
+        fields["missing_fields"].append("coverage_type")  # unsupported; stated value is kept
     output = IntakeOutput(**fields)
     return output.model_dump()
