@@ -21,3 +21,9 @@ def test_fake_llm_records_system_and_user_of_each_call():
     fake.complete("sys", "usr")
 
     assert fake.calls == [("sys", "usr")]
+
+
+def test_fake_llm_with_empty_queue_raises_assertion_error():
+    # A test that queues too few responses should fail loudly, not with an IndexError.
+    with pytest.raises(AssertionError):
+        FakeLLM([]).complete("system", "user")
