@@ -4,6 +4,7 @@ import pytest
 
 from tests.conftest import FakeLLM
 from underwriting.agents.intake import intake_agent
+from underwriting.llm.base import InvalidLLMOutputError
 
 # Synthetic application.
 RAW_APP = {
@@ -110,3 +111,9 @@ def test_intake_agent_empty_text_lists_every_required_field_as_missing():
     result = intake_agent(EMPTY_APP, llm=_exploding_llm)
 
     assert sorted(result["missing_fields"]) == sorted(REQUIRED_INTAKE_FIELDS)
+
+
+# ---------- invalid LLM output ----------
+def test_intake_agent_malformed_json_raises_invalid_llm_output_error():
+    with pytest.raises(InvalidLLMOutputError):
+        intake_agent(RAW_APP, llm=FakeLLM(["not json"]))
