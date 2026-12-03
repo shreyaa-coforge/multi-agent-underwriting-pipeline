@@ -2,6 +2,7 @@
 
 import json
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -28,10 +29,25 @@ class CaseStore:
         return json.loads(path.read_text())
 
     def add_to_review_queue(self, case_id: str, reason: str) -> None:
-        raise NotImplementedError
+        entries = self.review_queue()
+        entries.append(
+            {
+                "case_id": case_id,
+                "reason": reason,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            }
+        )
+        self.root.mkdir(parents=True, exist_ok=True)
+        self._queue_path().write_text(json.dumps(entries, indent=2))
 
     def review_queue(self) -> list[dict[str, Any]]:
-        raise NotImplementedError
+        path = self._queue_path()
+        if not path.exists():
+            return []
+        return json.loads(path.read_text())
+
+    def _queue_path(self) -> Path:
+        return self.root / "review_queue.json"
 
     def _path(self, case_id: str) -> Path:
         return self.root / f"{case_id}.json"
