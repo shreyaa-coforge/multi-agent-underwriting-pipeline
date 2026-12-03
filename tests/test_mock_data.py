@@ -35,3 +35,13 @@ def test_mock_sources_have_applicant_in_core_sources(scenario):
     sources = mock_sources()
 
     assert {name for name in CORE_SOURCES if applicant_id not in sources[name]} == set()
+
+
+def test_mock_sources_scenario_nine_applicant_missing_from_claims_and_property_records():
+    # Scenario 9 tests data gaps: its applicant must not be found in these two sources.
+    applicant_id = _applicant_id(9)
+    sources = mock_sources()
+
+    found = (applicant_id in sources["claims_history"], applicant_id in sources["property_records"])
+
+    assert found == (False, False)
