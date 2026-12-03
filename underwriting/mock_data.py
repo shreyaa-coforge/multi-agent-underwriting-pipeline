@@ -55,4 +55,52 @@ def sample_applications() -> list[dict[str, Any]]:
 
 
 def mock_sources() -> dict[str, dict[str, Any]]:
-    raise NotImplementedError
+    """Return the five mock sources from DESIGN.md 5.2, built fresh each call.
+
+    Keyed by applicant_id. An applicant missing from a source means "not found" (a data
+    gap). An empty claims list means "confirmed: no claims on record".
+    """
+    return {
+        "credit_bureau": {
+            "CUST-1001": "excellent",
+            "CUST-1002": "poor",
+            "CUST-1003": "good",
+            "CUST-1007": "excellent",
+            "CUST-1008": "good",
+            "CUST-1009": "fair",
+        },
+        "claims_history": {
+            "CUST-1001": [],
+            "CUST-1002": [
+                {"year": 2022, "type": "water", "payout": 12000.0},
+                {"year": 2024, "type": "water", "payout": 8500.0},
+            ],
+            # The application says "No claims"; these records contradict it (scenario 3).
+            "CUST-1003": [
+                {"year": 2019, "type": "wind", "payout": 4200.0},
+                {"year": 2021, "type": "water", "payout": 15000.0},
+            ],
+            "CUST-1007": [],
+            "CUST-1008": [],
+            # CUST-1009 deliberately missing: claims history not found (scenario 9).
+        },
+        "property_records": {
+            "CUST-1001": {"year_built": 2015, "roof_age_years": 9, "construction_type": "masonry"},
+            "CUST-1002": {"year_built": 1962, "roof_age_years": 25, "construction_type": "frame"},
+            # The application says "New roof"; records show an 18-year-old roof (scenario 3).
+            "CUST-1003": {"year_built": 2004, "roof_age_years": 18, "construction_type": "frame"},
+            "CUST-1007": {"year_built": 2010, "roof_age_years": 6, "construction_type": "masonry"},
+            "CUST-1008": {"year_built": 2008, "roof_age_years": 7, "construction_type": "masonry"},
+            # CUST-1009 deliberately missing: property records not found (scenario 9).
+        },
+        "hazard_data": {
+            "CUST-1001": {"flood_zone": False, "wildfire_risk": "low", "fire_station_miles": 1.2},
+            "CUST-1002": {"flood_zone": True, "wildfire_risk": "low", "fire_station_miles": 3.8},
+            "CUST-1003": {"flood_zone": False, "wildfire_risk": "low", "fire_station_miles": 2.0},
+            "CUST-1007": {"flood_zone": False, "wildfire_risk": "low", "fire_station_miles": 1.0},
+            "CUST-1008": {"flood_zone": False, "wildfire_risk": "low", "fire_station_miles": 1.4},
+            "CUST-1009": {"flood_zone": False, "wildfire_risk": "low", "fire_station_miles": 3.0},
+        },
+        # Most homes have no inspection report on file, and that is not a gap.
+        "inspection_reports": {},
+    }
