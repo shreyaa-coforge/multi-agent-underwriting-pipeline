@@ -33,6 +33,17 @@ VALID_INTAKE_JSON = json.dumps(
 )
 
 
+# The LLM wrongly returns an applicant_id. The agent must ignore it and copy the one from
+# the submission system (DESIGN.md 5.1).
+WRONG_ID_INTAKE_JSON = json.dumps({**json.loads(VALID_INTAKE_JSON), "applicant_id": "WRONG-ID"})
+
+
 # ---------- happy path ----------
 def test_intake_agent_extracts_year_built():
     assert intake_agent(RAW_APP, llm=FakeLLM([VALID_INTAKE_JSON]))["year_built"] == 2015
+
+
+def test_intake_agent_copies_applicant_id_from_raw_application():
+    result = intake_agent(RAW_APP, llm=FakeLLM([WRONG_ID_INTAKE_JSON]))
+
+    assert result["applicant_id"] == "CUST-1001"
