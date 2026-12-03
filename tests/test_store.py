@@ -28,3 +28,10 @@ def test_case_store_save_twice_overwrites_instead_of_duplicating(store):
 def test_case_store_unknown_case_id_raises_case_not_found(store):
     with pytest.raises(CaseNotFoundError):
         store.load("APP-999")
+
+
+# ---------- review queue ----------
+def test_case_store_review_queue_entry_is_appended(store):
+    store.add_to_review_queue("APP-001", "risk scoring failed")
+
+    assert [entry["case_id"] for entry in store.review_queue()] == ["APP-001"]

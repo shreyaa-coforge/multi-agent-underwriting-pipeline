@@ -27,5 +27,11 @@ class CaseStore:
             raise CaseNotFoundError(f"No case record for case_id {case_id!r}")
         return json.loads(path.read_text())
 
+    def add_to_review_queue(self, case_id: str, reason: str) -> None:
+        raise NotImplementedError
+
+    def review_queue(self) -> list[dict[str, Any]]:
+        raise NotImplementedError
+
     def _path(self, case_id: str) -> Path:
         return self.root / f"{case_id}.json"
