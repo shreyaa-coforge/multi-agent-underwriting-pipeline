@@ -1,5 +1,7 @@
 """CaseStore: one JSON file per case (DESIGN.md section 3)."""
 
+import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -9,7 +11,14 @@ class CaseStore:
         self.root = Path(root)
 
     def save(self, case: dict[str, Any]) -> None:
-        raise NotImplementedError
+        self.root.mkdir(parents=True, exist_ok=True)
+        path = self._path(case["case_id"])
+        tmp_path = path.with_suffix(".json.tmp")
+        tmp_path.write_text(json.dumps(case, indent=2))
+        os.replace(tmp_path, path)
 
     def load(self, case_id: str) -> dict[str, Any]:
-        raise NotImplementedError
+        return json.loads(self._path(case_id).read_text())
+
+    def _path(self, case_id: str) -> Path:
+        return self.root / f"{case_id}.json"
