@@ -47,3 +47,7 @@ def test_intake_agent_copies_applicant_id_from_raw_application():
     result = intake_agent(RAW_APP, llm=FakeLLM([WRONG_ID_INTAKE_JSON]))
 
     assert result["applicant_id"] == "CUST-1001"
+
+
+def test_intake_agent_complete_application_has_no_missing_fields():
+    assert intake_agent(RAW_APP, llm=FakeLLM([VALID_INTAKE_JSON]))["missing_fields"] == []
