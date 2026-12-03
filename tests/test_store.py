@@ -1,0 +1,18 @@
+import pytest
+
+from underwriting.store import CaseStore
+
+# Synthetic case record, trimmed to the fields the store needs.
+CASE = {"case_id": "APP-001", "status": "in_progress"}
+
+
+@pytest.fixture
+def store(tmp_path):
+    return CaseStore(tmp_path)
+
+
+# ---------- save and load ----------
+def test_case_store_load_returns_saved_record(store):
+    store.save(CASE)
+
+    assert store.load("APP-001") == CASE
