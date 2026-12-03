@@ -50,9 +50,8 @@ data/              # runtime output (git-ignored)
 ## How we work (strict)
 
 - TDD, red then green then refactor. One behaviour at a time.
-- RED step: write the tests for one small group of related behaviours (usually 2 to 6, one
-  unit). Run them. Show the real output. Confirm each fails for the right reason
-  (an assertion or NotImplementedError, not a typo or import error). Then stop.
+- RED step: write exactly one test. Run it. Show the real output. Confirm it fails for the
+  right reason (an assertion or NotImplementedError, not a typo or import error). Then stop.
   Do not write implementation code in a RED step.
 - GREEN step: write the minimum code to make that test pass. Run the full fast suite. Show
   the real output. Then stop.
