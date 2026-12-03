@@ -55,6 +55,10 @@ def _intake_json_with_null(field: str) -> str:
     return json.dumps({**json.loads(VALID_INTAKE_JSON), field: None})
 
 
+# Applicant asks for auto insurance, which this pipeline doesn't support (DESIGN.md 5.1).
+AUTO_COVERAGE_INTAKE_JSON = json.dumps({**json.loads(VALID_INTAKE_JSON), "coverage_type": "auto"})
+
+
 # ---------- happy path ----------
 def test_intake_agent_extracts_year_built():
     assert intake_agent(RAW_APP, llm=FakeLLM([VALID_INTAKE_JSON]))["year_built"] == 2015
@@ -76,3 +80,9 @@ def test_intake_agent_null_required_field_is_in_missing_fields(field):
     result = intake_agent(RAW_APP, llm=FakeLLM([_intake_json_with_null(field)]))
 
     assert field in result["missing_fields"]
+
+
+def test_intake_agent_unsupported_coverage_type_is_in_missing_fields():
+    result = intake_agent(RAW_APP, llm=FakeLLM([AUTO_COVERAGE_INTAKE_JSON]))
+
+    assert "coverage_type" in result["missing_fields"]
