@@ -12,6 +12,8 @@ class FakeLLM:
 
     def complete(self, system: str, user: str) -> LLMResponse:
         text = self.responses.pop(0)
+        if isinstance(text, BaseException):
+            raise text
         return LLMResponse(
             text=text,
             input_tokens=10,
