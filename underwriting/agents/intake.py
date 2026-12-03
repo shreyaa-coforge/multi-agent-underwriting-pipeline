@@ -3,7 +3,9 @@
 import json
 from typing import Any
 
-from underwriting.llm.base import LLMClient
+from pydantic import ValidationError
+
+from underwriting.llm.base import InvalidLLMOutputError, LLMClient
 from underwriting.models import IntakeOutput
 
 REQUIRED_FIELDS = [
@@ -43,7 +45,12 @@ def intake_agent(raw_application: dict[str, Any], llm: LLMClient) -> dict[str, A
     text = raw_application["text"]
     if text.strip():
         response = llm.complete(SYSTEM_PROMPT, f"<application>\n{text}\n</application>")
-        fields = json.loads(response.text)
+        try:
+            fields = json.loads(response.text)
+        except json.JSONDecodeError as error:
+            raise InvalidLLMOutputError(f"Intake answer is not valid JSON: {error}") from error
+        if not isinstance(fields, dict):
+            raise InvalidLLMOutputError("Intake answer is not a JSON object")
     else:
         fields = {}  # empty application: no LLM call, every field stays null
     # Both are set in code; any values the LLM returned for them are ignored.
@@ -52,5 +59,8 @@ def intake_agent(raw_application: dict[str, Any], llm: LLMClient) -> dict[str, A
     coverage = fields.get("coverage_type")
     if coverage is not None and coverage != SUPPORTED_COVERAGE:
         fields["missing_fields"].append("coverage_type")  # unsupported; stated value is kept
-    output = IntakeOutput(**fields)
+    try:
+        output = IntakeOutput(**fields)
+    except ValidationError as error:
+        raise InvalidLLMOutputError(f"Intake answer failed validation: {error}") from error
     return output.model_dump()
