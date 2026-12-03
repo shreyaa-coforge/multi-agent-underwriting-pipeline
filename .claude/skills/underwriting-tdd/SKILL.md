@@ -10,8 +10,9 @@ models, the four agents (intake, enrichment, risk scoring, recommendation), Case
 Tracer, and the orchestrator.
 
 Apply it when writing a new test, reviewing a test diff, or running a RED or GREEN step.
-Project decisions (backoff values, retryable errors, schema fields) live in CLAUDE.md and
-DESIGN.md. When this file and those disagree, those win: tell me so I can fix this file.
+Project decisions (backoff values, retryable errors, risk-level boundaries, schema fields)
+live in DESIGN.md. When this file disagrees with DESIGN.md or CLAUDE.md, those win: tell me
+so I can fix this file.
 
 ## The ten rules
 
@@ -279,7 +280,7 @@ def test_intake_agent_shorthand_amount_is_normalized():
 ## 8. Edge-case checklist per unit
 
 Each line is at least one test. Items marked *(decide first)* depend on a choice that must be
-written in DESIGN.md or CLAUDE.md before the test is written. If it isn't there yet, ask.
+written in DESIGN.md before the test is written. If it isn't there yet, ask.
 
 **Models (`models.py`)**
 - [ ] valid data builds each model
@@ -305,7 +306,7 @@ written in DESIGN.md or CLAUDE.md before the test is written. If it isn't there 
 - [ ] self-reported and recorded claims disagree: appears in `discrepancies`
 
 **Risk scoring**
-- [ ] `risk_level` comes from the score in code, at each boundary (parametrize the boundaries in CLAUDE.md)
+- [ ] `risk_level` comes from the score in code, at each boundary (parametrize the boundaries in DESIGN.md)
 - [ ] a credit API timeout propagates out of the agent (retrying is the orchestrator's job)
 
 **Recommendation (fails closed)**
@@ -336,8 +337,8 @@ written in DESIGN.md or CLAUDE.md before the test is written. If it isn't there 
 - [ ] after escalation, `risk` is `None`
 - [ ] after escalation, the decision is `refer`
 - [ ] after escalation, the case ID is in the review queue
-- [ ] backoff delays follow the values in CLAUDE.md (compare `recorded_sleeps` as a whole list)
-- [ ] errors not listed as retryable in CLAUDE.md are not retried
+- [ ] backoff delays follow the values in DESIGN.md (compare `recorded_sleeps` as a whole list)
+- [ ] errors not listed as retryable in DESIGN.md are not retried
 - [ ] context bleed: the second case holds no data from the first
 - [ ] one failing case does not stop the next case in a batch
 
