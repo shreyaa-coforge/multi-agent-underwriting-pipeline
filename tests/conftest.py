@@ -9,8 +9,10 @@ from underwriting.llm.base import LLMResponse
 class FakeLLM:
     def __init__(self, responses: list[str]) -> None:
         self.responses = list(responses)
+        self.calls: list[tuple[str, str]] = []
 
     def complete(self, system: str, user: str) -> LLMResponse:
+        self.calls.append((system, user))
         text = self.responses.pop(0)
         if isinstance(text, BaseException):
             raise text
