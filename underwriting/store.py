@@ -6,6 +6,10 @@ from pathlib import Path
 from typing import Any
 
 
+class CaseNotFoundError(Exception):
+    """No saved case record exists for the requested case_id."""
+
+
 class CaseStore:
     def __init__(self, root: Path) -> None:
         self.root = Path(root)
