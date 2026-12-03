@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from tests.conftest import FakeLLM
 from underwriting.agents.intake import intake_agent
 
@@ -37,6 +39,21 @@ VALID_INTAKE_JSON = json.dumps(
 # the submission system (DESIGN.md 5.1).
 WRONG_ID_INTAKE_JSON = json.dumps({**json.loads(VALID_INTAKE_JSON), "applicant_id": "WRONG-ID"})
 
+# Required fields from DESIGN.md 5.1, written out here so the test doesn't trust the code's list.
+REQUIRED_INTAKE_FIELDS = [
+    "full_name",
+    "property_address",
+    "coverage_type",
+    "property_type",
+    "year_built",
+    "construction_type",
+    "dwelling_coverage_amount",
+]
+
+
+def _intake_json_with_null(field: str) -> str:
+    return json.dumps({**json.loads(VALID_INTAKE_JSON), field: None})
+
 
 # ---------- happy path ----------
 def test_intake_agent_extracts_year_built():
@@ -51,3 +68,11 @@ def test_intake_agent_copies_applicant_id_from_raw_application():
 
 def test_intake_agent_complete_application_has_no_missing_fields():
     assert intake_agent(RAW_APP, llm=FakeLLM([VALID_INTAKE_JSON]))["missing_fields"] == []
+
+
+# ---------- missing fields ----------
+@pytest.mark.parametrize("field", REQUIRED_INTAKE_FIELDS, ids=REQUIRED_INTAKE_FIELDS)
+def test_intake_agent_null_required_field_is_in_missing_fields(field):
+    result = intake_agent(RAW_APP, llm=FakeLLM([_intake_json_with_null(field)]))
+
+    assert field in result["missing_fields"]
