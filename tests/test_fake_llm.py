@@ -13,3 +13,11 @@ def test_fake_llm_raises_queued_exception():
     # Sanity check of the fake: this is the failure the orchestrator's retry must handle.
     with pytest.raises(LLMTimeoutError):
         FakeLLM([LLMTimeoutError()]).complete("system", "user")
+
+
+def test_fake_llm_records_system_and_user_of_each_call():
+    fake = FakeLLM(["ok"])
+
+    fake.complete("sys", "usr")
+
+    assert fake.calls == [("sys", "usr")]
