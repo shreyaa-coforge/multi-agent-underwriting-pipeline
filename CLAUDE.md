@@ -68,6 +68,19 @@ data/                  # runtime output, git-ignored except sample applications
 - If a requirement is unclear, ask instead of guessing.
 - Always paste actual command output. Never just say "tests pass".
 
+## Git workflow
+
+- Never commit or push to main. All work happens on a feature branch named
+  feat/<unit>, docs/<topic>, or chore/<topic>, created from an up-to-date main.
+- Commit after each RED step and each GREEN step, separately:
+  - RED:   test(<unit>): <test name> (red)
+  - GREEN: feat(<unit>): <what now works> (green)
+- Only commit, push, open a PR, or merge when I explicitly ask. Never force-push.
+- When I ask for a PR, use: gh pr create --base main, with a body that lists the
+  behaviours covered and pastes the final pytest -m "not slow" output.
+- Merge only with gh pr merge --merge (never squash), and only after CI is green.
+- Never commit .env or anything under data/ except sample applications.
+
 ## Testing standard
 
 Follow `.claude/skills/underwriting-tdd/SKILL.md` for every test.
