@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+data/cases/
+data/traces/
+data/review_queue.json
