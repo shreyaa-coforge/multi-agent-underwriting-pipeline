@@ -57,6 +57,7 @@ def _intake_json_with_null(field: str) -> str:
 
 # Whitespace only: DESIGN.md 5.1 says empty text skips the LLM.
 BLANK_APP = {**RAW_APP, "text": "   "}
+EMPTY_APP = {**RAW_APP, "text": ""}
 
 
 class _ExplodingLLM:
@@ -103,3 +104,9 @@ def test_intake_agent_unsupported_coverage_type_is_in_missing_fields():
 # ---------- empty application ----------
 def test_intake_agent_empty_text_does_not_call_llm():
     intake_agent(BLANK_APP, llm=_exploding_llm)  # raises if the LLM is called
+
+
+def test_intake_agent_empty_text_lists_every_required_field_as_missing():
+    result = intake_agent(EMPTY_APP, llm=_exploding_llm)
+
+    assert sorted(result["missing_fields"]) == sorted(REQUIRED_INTAKE_FIELDS)
