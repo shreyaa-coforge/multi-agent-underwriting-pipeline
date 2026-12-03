@@ -19,7 +19,7 @@ _SCENARIOS: list[tuple[int, str, str]] = [
      "$280,000. Two water damage claims, in 2022 and 2024.")),
     (3, "CUST-1003",
      ("Priya Raman. Homeowners insurance, single-family wood frame house at 9 Cedar Street, "
-     "built 2004, 1,950 sq ft. Roof is 3 years old. Coverage $310,000. No claims.")),
+     "built 2004, 1,950 sq ft. New roof. Coverage $310,000. No claims.")),
     (4, "CUST-1004",
      ("Leo Martins, homeowners insurance for a townhouse at 14 Harbor View, wood frame. "
      "No claims.")),
