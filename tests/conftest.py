@@ -13,6 +13,8 @@ class FakeLLM:
 
     def complete(self, system: str, user: str) -> LLMResponse:
         self.calls.append((system, user))
+        if not self.responses:
+            raise AssertionError("FakeLLM ran out of responses")
         text = self.responses.pop(0)
         if isinstance(text, BaseException):
             raise text
