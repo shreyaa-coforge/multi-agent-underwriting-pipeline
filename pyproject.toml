@@ -19,7 +19,7 @@ testpaths = ["tests"]
 addopts = "--strict-markers"
 markers = [
     "slow: calls the real LLM or an external resource (deselect with -m 'not slow')",
-    "eval: calls a paid API; skipped when LLM_API_KEY is not set",
+    "eval: calls a paid API; skipped when its API key is not set",
 ]
 
 [tool.ruff]

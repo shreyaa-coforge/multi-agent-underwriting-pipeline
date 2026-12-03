@@ -1,6 +1,6 @@
 # Multi-Agent Underwriting Pipeline
 
-FDE training lab. An insurance application goes through four LLM-powered agents
+FDE training lab. A property (homeowners) insurance application goes through four LLM-powered agents
 (intake, enrichment, risk scoring, recommendation) run in a fixed order by a
 plain-Python orchestrator. The result is approve, deny, or refer to a human underwriter.
 
@@ -16,12 +16,19 @@ plain-Python orchestrator. The result is approve, deny, or refer to a human unde
   - enrichment: `intake`
   - risk_scoring: `intake`, `enrichment`
   - recommendation: `intake`, `risk`
-- Each agent: optional non-LLM work, one LLM call through an injected `llm`
-  parameter, then validation against a Pydantic model.
-- The LLM client is always injected. Fast tests use a FakeLLM. No real API calls in fast tests.
+- Each agent: optional non-LLM work, one call to an injected `llm` parameter (an
+  `LLMClient`), then validation against a Pydantic model. Invalid output raises
+  `InvalidLLMOutputError`.
+- Agents depend only on `LLMClient` and never import a vendor SDK. Fast tests use a FakeLLM
+  that implements `LLMClient`. No real API calls in fast tests.
+- Model access follows DESIGN.md section 6: each vendor adapter is the only file that
+  imports its SDK; `FallbackLLM` tries Claude Opus, then Claude Sonnet, and falls back only
+  on `LLMTimeoutError` or `LLMUnavailableError`, never on `LLMConfigError`; `build_llm` in
+  `factory.py` picks the adapters from `LLM_PROVIDER`.
 - Tracing: `Tracer.run(...)` wraps every agent call and appends one line per attempt
-  to `data/traces/<case_id>.jsonl` (agent, input, output, status, attempt,
-  duration_ms, input_tokens, output_tokens, cost_usd, timestamp).
+  to `data/traces/<case_id>.jsonl` (case_id, step, agent, attempt, status, input, output,
+  error, provider, model, fallback_used, primary_error, duration_ms, input_tokens,
+  output_tokens, cost_usd, timestamp).
 - Failure handling: retry with exponential backoff on retryable errors, then escalate.
   Sleep is injected so tests never really wait. On escalation: `risk = null`,
   `status = "referred"`, recommendation `refer` with `guardrail_applied`, and an entry
@@ -42,8 +49,12 @@ is not in DESIGN.md, ask me. Do not invent one.
 underwriting/          # package
   agents/              # intake.py, enrichment.py, risk_scoring.py, recommendation.py
   models.py            # Pydantic schemas for each case record section
-  llm.py               # real client + FakeLLM
-  mock_data.py         # mock credit bureau, claims, asset data, failure injection
+  config.py            # settings from environment variables
+  llm/                 # base.py (LLMClient, LLMResponse, errors), anthropic_foundry.py,
+                       # openai_adapter.py, fallback.py, factory.py, fault_injection.py,
+                       # pricing.py
+  mock_data.py         # mock credit bureau, claims history, property records, hazard data,
+                       # inspection reports
   store.py             # CaseStore
   tracing.py           # Tracer, cost calculation
   orchestrator.py      # run_case, retry, escalate
@@ -88,7 +99,7 @@ Follow `.claude/skills/underwriting-tdd/SKILL.md` for every test.
 ## Commands
 
 - Fast tests: `pytest -m "not slow"`
-- Slow tests: `pytest -m slow -rs`
+- Slow tests: `pytest -m slow -rs` (needs AZURE_FOUNDRY_API_KEY or OPENAI_API_KEY in .env)
 - Lint: `ruff check .`
 
 ## Code style

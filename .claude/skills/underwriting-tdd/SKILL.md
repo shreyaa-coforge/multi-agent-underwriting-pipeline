@@ -21,7 +21,7 @@ so I can fix this file.
    broke from the name alone.
 3. **Arrange, Act, Assert are visibly separate.** Blank line between phases when there is more
    than one line of setup.
-4. **Fakes over mocks.** Every external dependency (LLM, credit API, sleep, clock, store path) is
+4. **Fakes over mocks.** Every external dependency (LLM client, mock data sources, sleep, clock, store path) is
    injected as a parameter. Tests pass small deterministic fakes. No `patch()` on module internals.
 5. **Fast by default, slow by marker.** Anything that calls the real LLM is marked `slow` and
    `eval`, skipped without a key, and named `test_real_...`. CI runs `-m "not slow"`.
@@ -56,13 +56,18 @@ Split by observable behaviour, not by line count.
 Good: one fact per test. A failure names the exact broken field.
 
 ```python
-RAW_APP = {"text": "Priya Shah, 34, auto insurance for a 2021 Honda Civic, about 30k coverage."}
+RAW_APP = {
+    "application_id": "APP-001",
+    "applicant_id": "CUST-1001",
+    "text": "Daniel Okafor. Homeowners insurance for my single-family brick house at "
+            "18 Maple Court, built 2015. Coverage $350,000.",
+}
 
-def test_intake_agent_extracts_age():
-    assert intake_agent(RAW_APP, llm=FakeLLM([VALID_INTAKE_JSON]))["age"] == 34
+def test_intake_agent_extracts_year_built():
+    assert intake_agent(RAW_APP, llm=FakeLLM([VALID_INTAKE_JSON]))["year_built"] == 2015
 
-def test_intake_agent_extracts_coverage_type():
-    assert intake_agent(RAW_APP, llm=FakeLLM([VALID_INTAKE_JSON]))["coverage_type"] == "auto"
+def test_intake_agent_extracts_property_type():
+    assert intake_agent(RAW_APP, llm=FakeLLM([VALID_INTAKE_JSON]))["property_type"] == "single_family"
 
 def test_intake_agent_complete_application_has_no_missing_fields():
     assert intake_agent(RAW_APP, llm=FakeLLM([VALID_INTAKE_JSON]))["missing_fields"] == []
@@ -73,8 +78,8 @@ Bad: one test, three asserts. The first failure hides the other two.
 ```python
 def test_intake_agent():
     out = intake_agent(RAW_APP, llm=FakeLLM([VALID_INTAKE_JSON]))
-    assert out["age"] == 34
-    assert out["coverage_type"] == "auto"
+    assert out["year_built"] == 2015
+    assert out["property_type"] == "single_family"
     assert out["missing_fields"] == []
 ```
 
@@ -145,11 +150,13 @@ Rules of thumb:
 Multi-step tests: blank line between Arrange, Act, and Assert.
 
 ```python
-def test_run_case_timeout_on_every_attempt_marks_case_referred(store, recorded_sleeps):
-    llm = FakeLLM([VALID_INTAKE_JSON, VALID_ENRICHMENT_JSON, VALID_RECOMMENDATION_JSON])
-    credit_api = _failing_credit_api(times=99)
+def test_run_case_timeout_on_every_attempt_marks_case_referred(store, recorded_sleeps, fake_sources):
+    # Risk scoring times out on all 3 attempts. Recommendation needs no response:
+    # G1 refers the case without calling the LLM.
+    llm = FakeLLM([VALID_INTAKE_JSON, VALID_ENRICHMENT_JSON,
+                   LLMTimeoutError(), LLMTimeoutError(), LLMTimeoutError()])
 
-    case = run_case(RAW_APP, llm=llm, store=store, credit_api=credit_api, sleep=recorded_sleeps.append)
+    case = run_case(RAW_APP, llm=llm, store=store, sources=fake_sources, sleep=recorded_sleeps.append)
 
     assert case["status"] == "referred"
 ```
@@ -175,12 +182,17 @@ can update this file. Fakes used by more than one test file live in `tests/conft
 
 | Fake | Kind | Replaces | Behaviour |
 |---|---|---|---|
-| `FakeLLM(responses)` | fake + spy | LLM client | Returns queued response texts in order with fixed token usage. Records every `(system, user)` call in `.calls`. Raises if it runs out of responses. |
-| `_exploding_llm` | exploding fake | LLM that must not be called | Raises `AssertionError("LLM should not be called when ...")` |
-| `_ok_credit_api` | stub | credit bureau | Always returns fixed credit data |
-| `_failing_credit_api(times)` | fake | credit bureau | Raises `TimeoutError` on the first `times` calls, then returns fixed credit data |
+| `FakeLLM(responses)` | fake + spy | any `LLMClient` | Returns queued items in order: a string becomes an `LLMResponse` with fixed token counts; an exception instance is raised instead. Records every `(system, user)` call in `.calls`. Raises if it runs out. |
+| `_exploding_llm` | exploding fake | an `LLMClient` that must not be called | Raises `AssertionError("LLM should not be called when ...")` |
+| `fake_sources` | fake | the five mock data sources | Dicts keyed by `applicant_id`; a missing key means "not found" |
+| `_fake_sdk_client` | fake | a vendor SDK client | Passed into a real adapter for contract tests; returns a canned vendor-shaped response or raises a chosen vendor-style exception |
 | `recorded_sleeps` | spy | `time.sleep` in retry | A list. Pass `sleep=recorded_sleeps.append`, so backoff is checked without waiting |
 | `store` | isolated resource | CaseStore on disk | `CaseStore(tmp_path)`, fresh per test |
+
+`FaultInjectingLLM` (DESIGN.md 8.7) is not a test fake. It is the real-run wrapper that
+`run_pipeline.py` puts around the risk agent's `LLMClient` to raise `LLMTimeoutError` for a
+chosen `application_id`. Its own behaviour is tested like any unit, with `FakeLLM` as the
+wrapped client. Orchestrator tests use `FakeLLM`, not `FaultInjectingLLM`.
 
 Spy example (records calls, then one assert):
 
@@ -197,16 +209,18 @@ def test_recommendation_agent_does_not_send_enrichment_to_llm():
 sanity test showing Y really happens without X, using the same fake:
 
 ```python
-def test_failing_credit_api_raises_timeout_on_first_call():
+def test_fake_llm_queued_timeout_raises_llm_timeout_error():
     # Sanity check of the fake: this is the failure the orchestrator's retry must handle.
-    with pytest.raises(TimeoutError):
-        _failing_credit_api(times=1)("CUST-4821")
+    with pytest.raises(LLMTimeoutError):
+        FakeLLM([LLMTimeoutError()]).complete("system", "user")
 
-def test_run_case_one_timeout_then_success_completes(store, recorded_sleeps):
-    llm = FakeLLM([VALID_INTAKE_JSON, VALID_ENRICHMENT_JSON, VALID_RISK_JSON, VALID_RECOMMENDATION_JSON])
+def test_run_case_two_risk_timeouts_then_success_completes(store, recorded_sleeps, fake_sources):
+    # Scenario 13: risk scoring times out twice, then succeeds on the third attempt.
+    llm = FakeLLM([VALID_INTAKE_JSON, VALID_ENRICHMENT_JSON,
+                   LLMTimeoutError(), LLMTimeoutError(), VALID_RISK_JSON,
+                   VALID_RECOMMENDATION_JSON])
 
-    case = run_case(RAW_APP, llm=llm, store=store,
-                    credit_api=_failing_credit_api(times=1), sleep=recorded_sleeps.append)
+    case = run_case(RAW_APP, llm=llm, store=store, sources=fake_sources, sleep=recorded_sleeps.append)
 
     assert case["status"] == "complete"
 ```
@@ -227,13 +241,14 @@ testpaths = ["tests"]
 addopts = "--strict-markers"
 markers = [
     "slow: calls the real LLM or an external resource (deselect with -m 'not slow')",
-    "eval: calls a paid API; skipped when LLM_API_KEY is not set",
+    "eval: calls a paid API; skipped when its API key is not set",
 ]
 ```
 
 - Each agent gets one slow twin against the real LLM, prefixed `test_real_`, that checks the
   real output validates against the agent's Pydantic model.
-- Paid tests: `slow` + `eval` + `skipif(not os.environ.get("LLM_API_KEY"), reason="LLM_API_KEY not set")`.
+- Paid tests: `slow` + `eval` + a `skipif` on the vendor's key. Real Claude tests skip without
+  `AZURE_FOUNDRY_API_KEY`; real OpenAI tests skip without `OPENAI_API_KEY`.
   Run with `-rs` so skip reasons show.
 - Real LLM calls cost money. Use `@pytest.fixture(scope="module")` to make one real call and
   reuse its result across that file's asserts.
@@ -242,11 +257,13 @@ markers = [
 ```python
 @pytest.fixture(scope="module")
 def real_risk_output():
-    return risk_scoring_agent(INTAKE, ENRICHMENT, llm=RealLLM(), credit_api=_ok_credit_api)
+    # _real_claude_llm() builds the client with build_llm from the .env settings.
+    return risk_scoring_agent(INTAKE, ENRICHMENT, llm=_real_claude_llm())
 
 @pytest.mark.slow
 @pytest.mark.eval
-@pytest.mark.skipif(not os.environ.get("LLM_API_KEY"), reason="LLM_API_KEY not set")
+@pytest.mark.skipif(not os.environ.get("AZURE_FOUNDRY_API_KEY"),
+                    reason="AZURE_FOUNDRY_API_KEY not set")
 def test_real_risk_scoring_agent_score_is_within_range(real_risk_output):
     assert 0.0 <= real_risk_output["risk_score"] <= 1.0
 ```
@@ -254,9 +271,10 @@ def test_real_risk_scoring_agent_score_is_within_range(real_risk_output):
 ## 6. Strict xfail for documented known issues
 
 ```python
-@pytest.mark.xfail(strict=True, reason="Known issue: intake does not yet parse '30k' as 30000")
+@pytest.mark.xfail(strict=True, reason="Known issue: intake does not yet parse '350k' as 350000")
 def test_intake_agent_shorthand_amount_is_normalized():
-    assert intake_agent(SHORTHAND_APP, llm=FakeLLM([SHORTHAND_INTAKE_JSON]))["coverage_amount"] == 30000
+    out = intake_agent(SHORTHAND_APP, llm=FakeLLM([SHORTHAND_INTAKE_JSON]))
+    assert out["dwelling_coverage_amount"] == 350000
 ```
 
 - The test asserts the **desired** behaviour, not the current bug.
@@ -282,39 +300,64 @@ def test_intake_agent_shorthand_amount_is_normalized():
 Each line is at least one test. Items marked *(decide first)* depend on a choice that must be
 written in DESIGN.md before the test is written. If it isn't there yet, ask.
 
+**LLM layer (`llm/`)**
+- [ ] adapter contract, parametrized over every adapter with `_fake_sdk_client`: success becomes `LLMResponse`
+- [ ] adapter contract: vendor timeout becomes `LLMTimeoutError`
+- [ ] adapter contract: vendor overload or server error becomes `LLMUnavailableError`
+- [ ] adapter contract: vendor auth error becomes `LLMConfigError`
+- [ ] adapter contract: token counts come from the vendor's usage data
+- [ ] `FallbackLLM`: primary succeeds, fallback is never called (`_exploding_llm` as fallback)
+- [ ] `FallbackLLM`: primary raises `LLMTimeoutError`, the fallback's answer is returned
+- [ ] `FallbackLLM`: primary raises `LLMUnavailableError`, the fallback's answer is returned
+- [ ] `FallbackLLM`: after fallback, `fallback_used` is true and the primary's error is recorded
+- [ ] `FallbackLLM`: primary raises `LLMConfigError`, it propagates and the fallback is never called
+- [ ] `FallbackLLM`: both fail, the error propagates
+- [ ] `build_llm`: `LLM_PROVIDER` selects the adapters described in DESIGN.md section 6
+- [ ] `FaultInjectingLLM`: the chosen `application_id` raises `LLMTimeoutError` for the configured number of calls
+- [ ] `FaultInjectingLLM`: any other `application_id` passes through to the wrapped client
+
 **Models (`models.py`)**
 - [ ] valid data builds each model
 - [ ] each required field missing raises `ValidationError` (parametrize, one id per field)
 - [ ] `risk_score` below 0 or above 1 raises
-- [ ] negative `coverage_amount` raises
+- [ ] negative `dwelling_coverage_amount` raises
+- [ ] `property_type` or `construction_type` outside the allowed values raises
 - [ ] decision outside `approve` / `deny` / `refer` raises
 
 **Every agent**
 - [ ] happy path, one output field per test
-- [ ] malformed LLM JSON raises the documented error
-- [ ] LLM JSON with a missing field raises the documented error
+- [ ] malformed LLM JSON raises `InvalidLLMOutputError`
+- [ ] LLM JSON with a missing field raises `InvalidLLMOutputError`
 - [ ] only the agent's allowed inputs reach the LLM (spy on `FakeLLM.calls`)
 - [ ] input dicts are not mutated
 
 **Intake**
-- [ ] missing required fields appear in `missing_fields`
-- [ ] odd formats are normalized ("30k", age written as text)
-- [ ] empty application text *(decide first: refer or raise)*
+- [ ] each required field from DESIGN.md section 5 is listed in `missing_fields` when absent (parametrize)
+- [ ] odd formats are normalized ("built in the 90s", "350k")
+- [ ] empty application text does not call the LLM (`_exploding_llm`)
+- [ ] empty application text lists every required field in `missing_fields`
+- [ ] unsupported coverage (for example auto) is listed as missing
+- [ ] `applicant_id` is copied from `raw_application`, never taken from the LLM
 
 **Enrichment**
-- [ ] applicant not found in mock data is handled, not crashed *(decide first: what is recorded)*
-- [ ] self-reported and recorded claims disagree: appears in `discrepancies`
+- [ ] each of the five sources missing the applicant is recorded in `data_gaps`, not a crash (parametrize)
+- [ ] self-reported claims that disagree with the claims history appear in `discrepancies`
+- [ ] self-reported roof age or year built that disagrees with property records appears in `discrepancies`
 
 **Risk scoring**
-- [ ] `risk_level` comes from the score in code, at each boundary (parametrize the boundaries in DESIGN.md)
-- [ ] a credit API timeout propagates out of the agent (retrying is the orchestrator's job)
+- [ ] makes no external calls (its only dependency is `llm`)
+- [ ] `risk_level` comes from the score in code, at each boundary in DESIGN.md (parametrize)
+- [ ] `LLMTimeoutError` from `llm` propagates out of the agent (retrying is the orchestrator's job)
 
 **Recommendation (fails closed)**
-- [ ] `risk` is `None`: returns `refer`
+- [ ] `risk` is `None`: returns `refer` (G1)
 - [ ] `risk` is `None`: LLM is not called (`_exploding_llm`, separate test)
-- [ ] `missing_fields` not empty: returns `refer`
+- [ ] `missing_fields` not empty: returns `refer` (G2)
+- [ ] `missing_fields` not empty: LLM is not called (`_exploding_llm`, separate test)
+- [ ] guardrails are checked in the order G2, G1, G3; when both G2 and G1 apply, `guardrail_applied` is G2
+- [ ] `risk_level` is `high` and the LLM says `approve`: overridden to `refer` (G3)
 - [ ] when a guardrail fires, `guardrail_applied` names the rule
-- [ ] LLM returns a decision outside the allowed set: raises, never passes through
+- [ ] LLM returns a decision outside the allowed set: raises `InvalidLLMOutputError`, never passes through
 
 **CaseStore**
 - [ ] load returns the record that was saved
@@ -328,23 +371,31 @@ written in DESIGN.md before the test is written. If it isn't there yet, ask.
 - [ ] a failed attempt is logged with its error and attempt number
 - [ ] the agent's output is returned unchanged
 - [ ] cost is computed from token counts (`pytest.approx`)
+- [ ] `provider`, `model`, `fallback_used`, and `primary_error` are recorded from `LLMResponse`
+- [ ] a step that skips the LLM (a guardrail) logs zero tokens and no model
 
 **Orchestrator**
 - [ ] happy path ends with `status == "complete"`
 - [ ] the case is saved after every step (projected list of saved stages)
-- [ ] timeouts, then success within the retry limit: completes
-- [ ] timeouts on every attempt: `status == "referred"`
+- [ ] `LLMTimeoutError` twice, then success within the retry limit: completes (scenario 13)
+- [ ] `LLMTimeoutError` on every attempt: `status == "referred"` (scenario 12)
 - [ ] after escalation, `risk` is `None`
 - [ ] after escalation, the decision is `refer`
 - [ ] after escalation, the case ID is in the review queue
+- [ ] each failed attempt is appended to `errors` with its attempt number
 - [ ] backoff delays follow the values in DESIGN.md (compare `recorded_sleeps` as a whole list)
+- [ ] `InvalidLLMOutputError` is retried
+- [ ] `LLMConfigError` is not retried
 - [ ] errors not listed as retryable in DESIGN.md are not retried
+- [ ] intake with missing fields skips enrichment and risk scoring
+- [ ] the trace records `fallback_used` when the fallback model answered
 - [ ] context bleed: the second case holds no data from the first
 - [ ] one failing case does not stop the next case in a batch
+- [ ] scenarios 12 and 13 run through `FaultInjectingLLM` reach the same outcomes as their `FakeLLM` tests
 
 **Mock data (guard the test data)**
 - [ ] every sample application has a unique ID
-- [ ] the sample set includes a clean case, a risky case, and a failure-injection case
+- [ ] the sample set includes the data-file scenarios in the DESIGN.md section 11 catalog, including 1, 3, 4, 12, and 13
 - [ ] every applicant in the sample applications exists in the mock lookup data, except ones deliberately missing
 
 ### Parametrize for data-driven cases
@@ -353,7 +404,8 @@ One assert, many cases, readable ids. Always pass `ids=`, since default ids
 (`field0`, `field1`) are useless in CI logs.
 
 ```python
-REQUIRED_INTAKE_FIELDS = ["full_name", "age", "coverage_type", "coverage_amount"]
+REQUIRED_INTAKE_FIELDS = ["full_name", "property_address", "property_type", "year_built",
+                          "construction_type", "dwelling_coverage_amount"]
 
 @pytest.mark.parametrize("field", REQUIRED_INTAKE_FIELDS, ids=REQUIRED_INTAKE_FIELDS)
 def test_intake_output_missing_required_field_raises_validation_error(field):
@@ -367,7 +419,8 @@ def test_intake_output_missing_required_field_raises_validation_error(field):
 
 One test file per module: `test_models.py`, `test_intake_agent.py`, `test_enrichment_agent.py`,
 `test_risk_scoring_agent.py`, `test_recommendation_agent.py`, `test_store.py`,
-`test_tracing.py`, `test_orchestrator.py`, `test_mock_data.py`.
+`test_tracing.py`, `test_orchestrator.py`, `test_mock_data.py`, `test_llm_adapters.py`,
+`test_fallback.py`, `test_factory.py`, `test_fault_injection.py`.
 
 ```python
 """Docstring only in conftest.py: explains the shared fakes and fixtures."""
