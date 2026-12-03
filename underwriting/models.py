@@ -21,6 +21,17 @@ class IntakeOutput(BaseModel):
     missing_fields: list[str]
 
 
+class EnrichmentOutput(BaseModel):
+    credit_band: str | None
+    claims_history: list | None
+    property_records: dict | None
+    hazards: dict | None
+    inspection: dict | None
+    data_gaps: list[str]
+    discrepancies: list
+    summary: str
+
+
 class RiskOutput(BaseModel):
     risk_score: float = Field(ge=0, le=1)
     risk_level: str
