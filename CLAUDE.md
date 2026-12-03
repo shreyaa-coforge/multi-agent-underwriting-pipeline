@@ -1,0 +1,84 @@
+# Multi-Agent Underwriting Pipeline
+
+FDE training lab. An insurance application goes through four LLM-powered agents
+(intake, enrichment, risk scoring, recommendation) run in a fixed order by a
+plain-Python orchestrator. The result is approve, deny, or refer to a human underwriter.
+
+## Architecture (decided; do not change without asking me)
+
+- Fixed prompt-chaining workflow. The orchestrator contains no LLM calls.
+- Shared state: one case record per application, saved as `data/cases/<case_id>.json`
+  through `CaseStore.save(case)` and `CaseStore.load(case_id)`.
+- Only the orchestrator reads or writes the case record. Agents never import the store.
+  Each agent receives only its allowed slice as arguments and returns a dict.
+- Read access per agent:
+  - intake: `raw_application`
+  - enrichment: `intake`
+  - risk_scoring: `intake`, `enrichment`
+  - recommendation: `intake`, `risk`
+- Each agent: optional non-LLM work, one LLM call through an injected `llm`
+  parameter, then validation against a Pydantic model.
+- The LLM client is always injected. Fast tests use a FakeLLM. No real API calls in fast tests.
+- Tracing: `Tracer.run(...)` wraps every agent call and appends one line per attempt
+  to `data/traces/<case_id>.jsonl` (agent, input, output, status, attempt,
+  duration_ms, input_tokens, output_tokens, cost_usd, timestamp).
+- Failure handling: retry with exponential backoff on retryable errors, then escalate.
+  Sleep is injected so tests never really wait. On escalation: `risk = null`,
+  `status = "referred"`, recommendation `refer` with `guardrail_applied`, and an entry
+  appended to `data/review_queue.json`. Exact retry limits, backoff values, and the list
+  of retryable errors are in DESIGN.md.
+- Recommendation fails closed: a missing risk score or missing intake fields always
+  produces `refer`, whatever the LLM says.
+
+## Source of truth for decisions
+
+DESIGN.md holds all design decisions: state pattern, case record schema, backoff values,
+retryable errors, risk-level boundaries, and edge-case handling. If a decision you need
+is not in DESIGN.md, ask me. Do not invent one.
+
+## Project layout
+
+```
+underwriting/          # package
+  agents/              # intake.py, enrichment.py, risk_scoring.py, recommendation.py
+  models.py            # Pydantic schemas for each case record section
+  llm.py               # real client + FakeLLM
+  mock_data.py         # mock credit bureau, claims, asset data, failure injection
+  store.py             # CaseStore
+  tracing.py           # Tracer, cost calculation
+  orchestrator.py      # run_case, retry, escalate
+scripts/               # run_pipeline.py, analyze_costs.py
+tests/                 # one test file per module, shared fakes in conftest.py
+data/                  # runtime output, git-ignored except sample applications
+```
+
+## How we work (strict)
+
+- TDD, red then green then refactor. One behaviour at a time.
+- RED step: write exactly one test. Run it. Show the real output. Confirm it fails for
+  the right reason (assertion or NotImplementedError, not a typo or import error).
+  Then stop. Do not write implementation code in a RED step.
+- GREEN step: write the minimum code to make that test pass. Run the full fast suite.
+  Show the real output. Then stop.
+- Never edit, weaken, skip, or delete an existing test to make something pass.
+  If a test looks wrong, tell me and wait.
+- Only create or edit the files named in my request. If another file seems needed, ask first.
+- No new dependencies without asking.
+- No speculative features, config options, or abstractions I did not ask for.
+- If a requirement is unclear, ask instead of guessing.
+- Always paste actual command output. Never just say "tests pass".
+
+## Testing standard
+
+Follow `.claude/skills/underwriting-tdd/SKILL.md` for every test.
+
+## Commands
+
+- Fast tests: `pytest -m "not slow"`
+- Slow tests: `pytest -m slow -rs`
+- Lint: `ruff check .`
+
+## Code style
+
+Python 3.11+, type hints everywhere, small functions, no global mutable state,
+no `print` in library code (scripts may print).
