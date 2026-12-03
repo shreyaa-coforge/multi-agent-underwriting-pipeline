@@ -11,4 +11,11 @@ class FakeLLM:
         self.responses = list(responses)
 
     def complete(self, system: str, user: str) -> LLMResponse:
-        raise NotImplementedError
+        text = self.responses.pop(0)
+        return LLMResponse(
+            text=text,
+            input_tokens=10,
+            output_tokens=5,
+            provider="fake",
+            model="fake-model",
+        )
