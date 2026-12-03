@@ -42,7 +42,8 @@ def intake_agent(raw_application: dict[str, Any], llm: LLMClient) -> dict[str, A
     user = f"<application>\n{raw_application['text']}\n</application>"
     response = llm.complete(SYSTEM_PROMPT, user)
     fields = json.loads(response.text)
-    missing = [name for name in REQUIRED_FIELDS if fields.get(name) is None]
-    fields["applicant_id"] = raw_application["applicant_id"]  # never taken from the LLM
-    output = IntakeOutput(**fields, missing_fields=missing)
+    # Both are set in code; any values the LLM returned for them are ignored.
+    fields["applicant_id"] = raw_application["applicant_id"]
+    fields["missing_fields"] = [name for name in REQUIRED_FIELDS if fields.get(name) is None]
+    output = IntakeOutput(**fields)
     return output.model_dump()
