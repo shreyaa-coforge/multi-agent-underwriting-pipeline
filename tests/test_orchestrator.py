@@ -169,3 +169,14 @@ def test_run_case_traces_agents_in_pipeline_order(store, tmp_path):
     ]
 
     assert agents == ["intake", "enrichment", "risk_scoring"]
+
+
+def test_run_case_writes_case_summary_last(store, tmp_path):
+    # Missing year_built: G2 refers the case; the trace must still end with a summary line.
+    llm = FakeLLM([MISSING_YEAR_INTAKE_JSON])
+    tracer = Tracer(tmp_path / "traces")
+
+    case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES, tracer=tracer)
+
+    lines = (tmp_path / "traces" / f"{case['case_id']}.jsonl").read_text().splitlines()
+    assert json.loads(lines[-1])["event"] == "case_summary"
