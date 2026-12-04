@@ -30,8 +30,12 @@ def run_case(
         "errors": [],
         "escalation": None,
     }
+    # The record is saved after every step (DESIGN.md 2).
+    store.save(case)
     # Intake sees only the raw application (DESIGN.md 4).
     case["intake"] = intake_agent(case["raw_application"], llm)
+    store.save(case)
     # Enrichment sees only the intake section, plus the mock sources (DESIGN.md 4).
     case["enrichment"] = enrichment_agent(case["intake"], llm, sources)
+    store.save(case)
     return case
