@@ -197,6 +197,26 @@ def test_run_case_each_risk_attempt_is_traced(store, recorded_sleeps, tmp_path):
     assert attempts == [1, 2, 3]
 
 
+def test_run_case_failed_attempts_recorded_in_errors(store, recorded_sleeps):
+    # Two risk timeouts then success: only the two failed attempts are errors (DESIGN.md 7.2).
+    llm = FakeLLM(
+        [
+            VALID_INTAKE_JSON,
+            SUMMARY_JSON,
+            LLMTimeoutError(),
+            LLMTimeoutError(),
+            VALID_RISK_JSON,
+            VALID_RECOMMENDATION_JSON,
+        ]
+    )
+
+    case = run_case(
+        RAW_APP, llm=llm, store=store, sources=SOURCES, sleep=recorded_sleeps.append
+    )
+
+    assert [e["attempt"] for e in case["errors"]] == [1, 2]
+
+
 def test_run_case_intake_with_missing_fields_skips_enrichment(store):
     # One response only: an enrichment call would make FakeLLM raise.
     llm = FakeLLM([MISSING_YEAR_INTAKE_JSON])
