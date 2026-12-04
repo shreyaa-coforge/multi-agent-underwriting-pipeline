@@ -23,8 +23,8 @@ class _RecordingLLM:
         return response
 
 
-def _total(counts: list[int | None]) -> int | None:
-    """Sum of token counts; None if any is unknown, 0 if there was no call (DESIGN.md 9)."""
+def _total(counts: list[Any]) -> Any:
+    """Sum of tokens or costs; None if any is unknown, 0 if there were none (DESIGN.md 9)."""
     if any(count is None for count in counts):
         return None
     return sum(counts)
@@ -70,6 +70,7 @@ class Tracer:
             input_tokens = _total([r.input_tokens for r in recorder.responses])
             output_tokens = _total([r.output_tokens for r in recorder.responses])
             line = {
+                "event": "agent_attempt",
                 "case_id": case_id,
                 "step": step,
                 "agent": agent,
@@ -87,9 +88,7 @@ class Tracer:
                 "duration_ms": round((time.monotonic() - started) * 1000),
                 "timestamp": datetime.now(UTC).isoformat(),
             }
-            self.trace_dir.mkdir(parents=True, exist_ok=True)
-            with (self.trace_dir / f"{case_id}.jsonl").open("a") as trace_file:
-                trace_file.write(json.dumps(line) + "\n")
+            self._append(case_id, line)
 
         try:
             output = call(recorder)
@@ -99,3 +98,33 @@ class Tracer:
             raise
         write(output, None)
         return output
+
+    def summary(self, case_id: str, status: str, decision: str | None, duration_ms: int) -> None:
+        """One closing line per case with totals over its attempt lines (DESIGN.md 9)."""
+        attempts = [line for line in self._lines(case_id) if line["event"] == "agent_attempt"]
+        self._append(
+            case_id,
+            {
+                "event": "case_summary",
+                "case_id": case_id,
+                "status": status,
+                "decision": decision,
+                "duration_ms": duration_ms,
+                "input_tokens": _total([line["input_tokens"] for line in attempts]),
+                "output_tokens": _total([line["output_tokens"] for line in attempts]),
+                "cost_usd": _total([line["cost_usd"] for line in attempts]),
+            },
+        )
+
+    def _path(self, case_id: str) -> Path:
+        return self.trace_dir / f"{case_id}.jsonl"
+
+    def _lines(self, case_id: str) -> list[dict[str, Any]]:
+        if not self._path(case_id).exists():
+            return []
+        return [json.loads(line) for line in self._path(case_id).read_text().splitlines()]
+
+    def _append(self, case_id: str, line: dict[str, Any]) -> None:
+        self.trace_dir.mkdir(parents=True, exist_ok=True)
+        with self._path(case_id).open("a") as trace_file:
+            trace_file.write(json.dumps(line) + "\n")
