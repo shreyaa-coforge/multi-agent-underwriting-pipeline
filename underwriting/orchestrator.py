@@ -1,5 +1,6 @@
 """Orchestrator: runs the agents in a fixed order and owns the case record (DESIGN.md 3, 7)."""
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -7,6 +8,7 @@ from underwriting.agents.enrichment import enrichment_agent
 from underwriting.agents.intake import intake_agent
 from underwriting.llm.base import LLMClient
 from underwriting.store import CaseStore
+from underwriting.tracing import Tracer
 
 
 def run_case(
@@ -14,6 +16,7 @@ def run_case(
     llm: LLMClient,
     store: CaseStore,
     sources: dict[str, dict[str, Any]],
+    tracer: Tracer | None = None,
 ) -> dict[str, Any]:
     now = datetime.now(UTC).isoformat()
     # Case record shape from DESIGN.md 8; each agent's section starts empty.
@@ -33,12 +36,37 @@ def run_case(
     # The record is saved after every step (DESIGN.md 2).
     store.save(case)
     # Intake sees only the raw application (DESIGN.md 4).
-    case["intake"] = intake_agent(case["raw_application"], llm)
+    intake_inputs = {"raw_application": case["raw_application"]}
+    case["intake"] = _run_agent(
+        tracer, case["case_id"], 1, "intake", intake_inputs, llm,
+        lambda client: intake_agent(intake_inputs["raw_application"], client),
+    )
     store.save(case)
     # Missing fields mean G2 will refer the case, so enrichment is skipped (DESIGN.md 7.3).
     if case["intake"]["missing_fields"]:
         return case
     # Enrichment sees only the intake section, plus the mock sources (DESIGN.md 4).
-    case["enrichment"] = enrichment_agent(case["intake"], llm, sources)
+    enrichment_inputs = {"intake": case["intake"]}
+    case["enrichment"] = _run_agent(
+        tracer, case["case_id"], 2, "enrichment", enrichment_inputs, llm,
+        lambda client: enrichment_agent(enrichment_inputs["intake"], client, sources),
+    )
     store.save(case)
     return case
+
+
+def _run_agent(
+    tracer: Tracer | None,
+    case_id: str,
+    step: int,
+    agent: str,
+    inputs: dict[str, Any],
+    llm: LLMClient,
+    call: Callable[[LLMClient], dict[str, Any]],
+) -> dict[str, Any]:
+    """Run one agent attempt, through the tracer when there is one."""
+    if tracer is None:
+        return call(llm)
+    return tracer.run(
+        case_id=case_id, step=step, agent=agent, attempt=1, inputs=inputs, llm=llm, call=call
+    )
