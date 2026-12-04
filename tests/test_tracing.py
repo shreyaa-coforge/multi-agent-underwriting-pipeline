@@ -134,6 +134,26 @@ def test_tracer_step_without_llm_call_logs_zero_tokens(tmp_path):
     assert (line["input_tokens"], line["output_tokens"], line["model"]) == (0, 0, None)
 
 
+# ---------- cost ----------
+def test_tracer_cost_is_tokens_times_prices(tmp_path):
+    # USD per token. FakeLLM reports 10 input and 5 output tokens: 10 * 0.001 + 5 * 0.002.
+    tracer = Tracer(tmp_path, prices={"fake-model": {"input": 0.001, "output": 0.002}})
+
+    tracer.run(
+        case_id="APP-001",
+        step=1,
+        agent="intake",
+        attempt=1,
+        inputs={"x": 1},
+        llm=FakeLLM(["hi"]),
+        call=lambda llm: {"text": llm.complete("s", "u").text},
+    )
+
+    line = json.loads((tmp_path / "APP-001.jsonl").read_text().splitlines()[0])
+
+    assert line["cost_usd"] == pytest.approx(0.02)
+
+
 # ---------- failed attempts ----------
 def test_tracer_failed_attempt_logs_error_status(tmp_path):
     tracer = Tracer(tmp_path)
