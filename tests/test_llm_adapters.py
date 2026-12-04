@@ -1,0 +1,27 @@
+from types import SimpleNamespace
+
+from underwriting.llm.anthropic_foundry import ClaudeFoundryAdapter
+
+
+class _FakeAnthropicClient:
+    """Stands in for the Anthropic SDK client: records each messages.create call."""
+
+    def __init__(self) -> None:
+        self.calls: list[dict] = []
+        self.messages = SimpleNamespace(create=self._create)
+
+    def _create(self, **kwargs):
+        self.calls.append(kwargs)
+        return SimpleNamespace(
+            content=[SimpleNamespace(type="text", text="hello")],
+            usage=SimpleNamespace(input_tokens=12, output_tokens=3),
+        )
+
+
+# ---------- Claude adapter ----------
+def test_claude_adapter_returns_text_from_messages_response():
+    adapter = ClaudeFoundryAdapter(_FakeAnthropicClient(), model="opus-test")
+
+    response = adapter.complete("sys", "usr")
+
+    assert response.text == "hello"
