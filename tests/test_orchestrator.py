@@ -32,6 +32,10 @@ VALID_INTAKE_JSON = json.dumps(
 
 SUMMARY_JSON = '{"summary": "Low risk."}'
 
+# VALID_INTAKE_JSON with year_built (a required field) null, so intake lists it in
+# missing_fields and enrichment must be skipped (DESIGN.md 7.3).
+MISSING_YEAR_INTAKE_JSON = json.dumps({**json.loads(VALID_INTAKE_JSON), "year_built": None})
+
 
 @pytest.fixture
 def store(tmp_path):
@@ -62,6 +66,15 @@ def test_run_case_writes_enrichment_section(store):
     case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
 
     assert case["enrichment"]["summary"] == "Low risk."
+
+
+def test_run_case_intake_with_missing_fields_skips_enrichment(store):
+    # One response only: an enrichment call would make FakeLLM raise.
+    llm = FakeLLM([MISSING_YEAR_INTAKE_JSON])
+
+    case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
+
+    assert case["enrichment"] is None
 
 
 # ---------- saving ----------
