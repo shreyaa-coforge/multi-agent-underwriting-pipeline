@@ -69,3 +69,10 @@ def test_recommendation_agent_missing_risk_returns_refer():
 
     decision = {key: result[key] for key in ("decision", "guardrail_applied")}
     assert decision == {"decision": "refer", "guardrail_applied": "G1"}
+
+
+def test_recommendation_agent_missing_fields_and_risk_applies_g2():
+    # Both G2 and G1 apply; G2 is checked first (DESIGN.md 5.4).
+    result = recommendation_agent(INTAKE_MISSING_YEAR, None, llm=_exploding_llm)
+
+    assert result["guardrail_applied"] == "G2"
