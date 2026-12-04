@@ -39,6 +39,8 @@ VALID_RISK_JSON = (
     '"rationale": "Newer masonry home with no claims and excellent credit."}'
 )
 
+VALID_RECOMMENDATION_JSON = '{"decision": "approve", "reasons": ["Low risk"]}'
+
 # VALID_INTAKE_JSON with year_built (a required field) null, so intake lists it in
 # missing_fields and enrichment must be skipped (DESIGN.md 7.3).
 MISSING_YEAR_INTAKE_JSON = json.dumps({**json.loads(VALID_INTAKE_JSON), "year_built": None})
@@ -89,6 +91,14 @@ def test_run_case_writes_risk_section(store):
     case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
 
     assert case["risk"]["risk_level"] == "low"
+
+
+def test_run_case_writes_recommendation_section(store):
+    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON, VALID_RECOMMENDATION_JSON])
+
+    case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
+
+    assert case["recommendation"]["decision"] == "approve"
 
 
 def test_run_case_intake_with_missing_fields_skips_enrichment(store):
