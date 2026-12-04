@@ -6,6 +6,7 @@ from tests.conftest import FakeLLM
 from underwriting.mock_data import mock_sources, sample_applications
 from underwriting.orchestrator import run_case
 from underwriting.store import CaseStore
+from underwriting.tracing import Tracer
 
 # Scenario 1 from the synthetic sample set: a complete homeowners application (DESIGN.md 11).
 RAW_APP = next(s["application"] for s in sample_applications() if s["scenario"] == 1)
@@ -92,3 +93,18 @@ def test_run_case_saved_case_matches_returned_case(store):
     case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
 
     assert store.load(case["case_id"]) == case
+
+
+# ---------- tracing ----------
+def test_run_case_traces_intake_then_enrichment(store, tmp_path):
+    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON])
+    tracer = Tracer(tmp_path / "traces")
+
+    case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES, tracer=tracer)
+
+    lines = (tmp_path / "traces" / f"{case['case_id']}.jsonl").read_text().splitlines()
+    agents = [
+        line["agent"] for line in map(json.loads, lines) if line["event"] == "agent_attempt"
+    ]
+
+    assert agents == ["intake", "enrichment"]
