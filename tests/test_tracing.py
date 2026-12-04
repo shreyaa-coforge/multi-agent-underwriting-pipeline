@@ -154,6 +154,26 @@ def test_tracer_cost_is_tokens_times_prices(tmp_path):
     assert line["cost_usd"] == pytest.approx(0.02)
 
 
+# ---------- case summary ----------
+def test_tracer_summary_line_records_case_event(tmp_path):
+    tracer = Tracer(tmp_path)
+    tracer.run(
+        case_id="APP-001",
+        step=1,
+        agent="intake",
+        attempt=1,
+        inputs={"x": 1},
+        llm=FakeLLM(["hi"]),
+        call=lambda llm: {"text": llm.complete("s", "u").text},
+    )
+
+    tracer.summary(case_id="APP-001", status="complete", decision="approve", duration_ms=1234)
+
+    last_line = json.loads((tmp_path / "APP-001.jsonl").read_text().splitlines()[-1])
+
+    assert last_line["event"] == "case_summary"
+
+
 # ---------- failed attempts ----------
 def test_tracer_failed_attempt_logs_error_status(tmp_path):
     tracer = Tracer(tmp_path)
