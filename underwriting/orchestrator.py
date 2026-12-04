@@ -15,6 +15,7 @@ from underwriting.llm.base import (
     LLMTimeoutError,
     LLMUnavailableError,
 )
+from underwriting.models import RecommendationOutput
 from underwriting.store import CaseStore
 from underwriting.tracing import Tracer
 
@@ -51,8 +52,13 @@ def run_case(
         "escalation": None,
     }
 
-    def run_step(step: int, agent: str, inputs: dict[str, Any], call: AgentCall) -> dict[str, Any]:
-        """Run one agent with retry and backoff; each attempt is traced (DESIGN.md 7.1, 9)."""
+    def run_step(
+        step: int, agent: str, inputs: dict[str, Any], call: AgentCall
+    ) -> dict[str, Any] | None:
+        """Run one agent with retry and backoff; each attempt is traced (DESIGN.md 7.1, 9).
+
+        Returns None and records the escalation when every attempt fails (DESIGN.md 7.2).
+        """
         for attempt in range(1, MAX_ATTEMPTS + 1):
             try:
                 if tracer is None:
@@ -62,16 +68,23 @@ def run_case(
                     inputs=inputs, llm=llm, call=call,
                 )
             except RETRYABLE_ERRORS as error:
+                message = f"{type(error).__name__}: {error}"
                 case["errors"].append(
                     {
                         "agent": agent,
                         "attempt": attempt,
-                        "error": f"{type(error).__name__}: {error}",
+                        "error": message,
                         "timestamp": datetime.now(UTC).isoformat(),
                     }
                 )
                 if attempt == MAX_ATTEMPTS:
-                    raise  # exhausted retries are not handled yet
+                    # Nothing is guessed: the section stays None and the case escalates.
+                    case["escalation"] = {
+                        "agent": agent,
+                        "reason": f"{agent} failed after {MAX_ATTEMPTS} attempts: {message}",
+                        "timestamp": datetime.now(UTC).isoformat(),
+                    }
+                    return None
                 sleep(BACKOFF_SECONDS[attempt - 1])
         raise AssertionError("unreachable: the loop returns or raises")
 
@@ -84,9 +97,9 @@ def run_case(
         lambda client: intake_agent(intake_inputs["raw_application"], client),
     )
     store.save(case)
-    # Missing fields mean G2 will refer the case, so enrichment and risk scoring are skipped
-    # (DESIGN.md 7.3). Recommendation still runs below.
-    if not case["intake"]["missing_fields"]:
+    # A failed intake or missing fields mean G2 will refer the case, so enrichment and risk
+    # scoring are skipped (DESIGN.md 7.3). Recommendation still runs below.
+    if case["intake"] is not None and not case["intake"]["missing_fields"]:
         # Enrichment sees only the intake section, plus the mock sources (DESIGN.md 4).
         enrichment_inputs = {"intake": case["intake"]}
         case["enrichment"] = run_step(
@@ -112,6 +125,11 @@ def run_case(
             recommendation_inputs["intake"], recommendation_inputs["risk"], client
         ),
     )
+    if case["recommendation"] is None:
+        # The recommendation agent itself failed, so the orchestrator refers (DESIGN.md 7.3).
+        case["recommendation"] = RecommendationOutput(
+            decision="refer", reasons=["recommendation agent failed"], guardrail_applied=None
+        ).model_dump()
     # complete for approve or deny, referred for refer (DESIGN.md 8).
     decision = case["recommendation"]["decision"]
     case["status"] = "referred" if decision == "refer" else "complete"
