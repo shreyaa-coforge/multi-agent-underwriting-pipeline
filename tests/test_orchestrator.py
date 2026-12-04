@@ -110,6 +110,15 @@ def test_run_case_approve_sets_status_complete(store):
     assert case["status"] == "complete"
 
 
+def test_run_case_missing_fields_sets_status_referred(store):
+    # One response only: G2 refers the case without an LLM call (DESIGN.md 5.4).
+    llm = FakeLLM([MISSING_YEAR_INTAKE_JSON])
+
+    case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
+
+    assert case["status"] == "referred"
+
+
 def test_run_case_intake_with_missing_fields_skips_enrichment(store):
     # One response only: an enrichment call would make FakeLLM raise.
     llm = FakeLLM([MISSING_YEAR_INTAKE_JSON])
