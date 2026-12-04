@@ -48,6 +48,9 @@ LEVEL_CASES = [(0.39, "low"), (0.4, "medium"), (0.7, "medium"), (0.71, "high")]
 LEVEL_IDS = ["0.39-low", "0.4-medium", "0.7-medium", "0.71-high"]
 
 
+# Claims history was not found for the applicant, so it is a data gap (DESIGN.md 5.2).
+ENRICHMENT_WITH_CLAIMS_GAP = {**ENRICHMENT, "data_gaps": ["claims_history"]}
+
 # The LLM sends a level that contradicts its own score; code must set the level from the score.
 HIGH_SCORE_LOW_LEVEL_JSON = json.dumps(
     {**json.loads(VALID_RISK_JSON), "risk_score": 0.9, "risk_level": "low"}
@@ -64,6 +67,16 @@ def test_risk_scoring_agent_returns_llm_risk_score():
     result = risk_scoring_agent(INTAKE, ENRICHMENT, llm=FakeLLM([VALID_RISK_JSON]))
 
     assert result["risk_score"] == pytest.approx(0.2)
+
+
+# ---------- what the LLM sees ----------
+def test_risk_scoring_agent_sends_data_gaps_to_llm():
+    llm = FakeLLM([VALID_RISK_JSON])
+
+    risk_scoring_agent(INTAKE, ENRICHMENT_WITH_CLAIMS_GAP, llm=llm)
+
+    _system, user = llm.calls[0]
+    assert "claims_history" in user
 
 
 # ---------- risk level ----------
