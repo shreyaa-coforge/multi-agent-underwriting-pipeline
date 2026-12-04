@@ -324,6 +324,27 @@ def test_run_case_config_error_is_not_retried(store, recorded_sleeps):
     assert recorded_sleeps == []
 
 
+def test_run_case_recommendation_failure_orchestrator_writes_refer(store, recorded_sleeps):
+    # The recommendation agent fails all 3 attempts, so the orchestrator refers (DESIGN.md 7.3).
+    llm = FakeLLM(
+        [
+            VALID_INTAKE_JSON,
+            SUMMARY_JSON,
+            VALID_RISK_JSON,
+            "not json",
+            "not json",
+            "not json",
+        ]
+    )
+
+    case = run_case(
+        RAW_APP, llm=llm, store=store, sources=SOURCES, sleep=recorded_sleeps.append
+    )
+
+    decision = {key: case["recommendation"][key] for key in ("decision", "guardrail_applied")}
+    assert decision == {"decision": "refer", "guardrail_applied": "recommendation_failed"}
+
+
 def test_run_case_timeout_on_every_attempt_adds_case_to_review_queue(store, recorded_sleeps):
     # Scenario 7: an escalated case goes to a human underwriter (DESIGN.md 7.2).
     llm = FakeLLM(
