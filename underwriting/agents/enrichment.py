@@ -3,7 +3,9 @@
 import json
 from typing import Any
 
-from underwriting.llm.base import LLMClient
+from pydantic import ValidationError
+
+from underwriting.llm.base import InvalidLLMOutputError, LLMClient
 from underwriting.models import EnrichmentOutput
 
 # Inspection reports are not here: most homes have none, so a missing one is not a gap.
@@ -40,8 +42,17 @@ def enrichment_agent(
     )
     user = f"<findings>\n{json.dumps(findings, indent=2)}\n</findings>"
     response = llm.complete(SYSTEM_PROMPT, user)
-    summary = json.loads(response.text)["summary"]
-    return EnrichmentOutput(**findings, summary=summary).model_dump()
+    try:
+        answer = json.loads(response.text)
+    except json.JSONDecodeError as error:
+        raise InvalidLLMOutputError(f"Enrichment answer is not valid JSON: {error}") from error
+    if not isinstance(answer, dict) or "summary" not in answer:
+        raise InvalidLLMOutputError("Enrichment answer is not a JSON object with a summary")
+    try:
+        output = EnrichmentOutput(**findings, summary=answer["summary"])
+    except ValidationError as error:
+        raise InvalidLLMOutputError(f"Enrichment answer failed validation: {error}") from error
+    return output.model_dump()
 
 
 def _discrepancies(
