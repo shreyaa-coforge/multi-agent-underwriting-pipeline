@@ -62,3 +62,12 @@ def test_run_case_writes_enrichment_section(store):
     case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
 
     assert case["enrichment"]["summary"] == "Low risk."
+
+
+# ---------- saving ----------
+def test_run_case_saved_case_matches_returned_case(store):
+    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON])
+
+    case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
+
+    assert store.load(case["case_id"]) == case
