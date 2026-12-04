@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 from underwriting.llm.anthropic_foundry import ClaudeFoundryAdapter
+from underwriting.llm.openai_adapter import OpenAIAdapter
 
 
 class _FakeAnthropicClient:
@@ -15,6 +16,21 @@ class _FakeAnthropicClient:
         return SimpleNamespace(
             content=[SimpleNamespace(type="text", text="hello")],
             usage=SimpleNamespace(input_tokens=12, output_tokens=3),
+        )
+
+
+class _FakeOpenAIClient:
+    """Stands in for the OpenAI SDK client: records each responses.create call."""
+
+    def __init__(self) -> None:
+        self.calls: list[dict] = []
+        self.responses = SimpleNamespace(create=self._create)
+
+    def _create(self, **kwargs):
+        self.calls.append(kwargs)
+        return SimpleNamespace(
+            output_text="hello",
+            usage=SimpleNamespace(input_tokens=20, output_tokens=4),
         )
 
 
@@ -44,3 +60,12 @@ def test_claude_adapter_sends_system_prompt_as_system_parameter():
     adapter.complete("be careful", "hi")
 
     assert client.calls[0]["system"] == "be careful"
+
+
+# ---------- OpenAI adapter ----------
+def test_openai_adapter_returns_output_text():
+    adapter = OpenAIAdapter(_FakeOpenAIClient(), model="gpt-test")
+
+    response = adapter.complete("sys", "usr")
+
+    assert response.text == "hello"
