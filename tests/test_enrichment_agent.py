@@ -54,6 +54,16 @@ SOURCES_WITH_UNREPORTED_CLAIMS = {
 }
 
 
+# INTAKE says the roof is 9 years old; records say 14. Exactly 5 years apart, which is the
+# DESIGN.md 5.2 threshold ("5 years or more apart"), so it must be flagged.
+SOURCES_WITH_OLDER_ROOF = {
+    **SOURCES,
+    "property_records": {
+        "CUST-1001": {"year_built": 2015, "roof_age_years": 14, "construction_type": "masonry"}
+    },
+}
+
+
 def _sources_without_applicant(source: str) -> dict:
     """A copy of SOURCES with CUST-1001 removed from one source only."""
     return {
@@ -99,3 +109,9 @@ def test_enrichment_agent_unreported_claim_appears_in_discrepancies():
     )
 
     assert [d["field"] for d in result["discrepancies"]] == ["self_reported_claims"]
+
+
+def test_enrichment_agent_roof_age_five_years_off_appears_in_discrepancies():
+    result = enrichment_agent(INTAKE, llm=FakeLLM([SUMMARY_JSON]), sources=SOURCES_WITH_OLDER_ROOF)
+
+    assert "roof_age_years" in [d["field"] for d in result["discrepancies"]]
