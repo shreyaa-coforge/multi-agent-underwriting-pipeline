@@ -119,7 +119,7 @@ def test_run_case_saved_case_matches_returned_case(store):
 
 
 # ---------- tracing ----------
-def test_run_case_traces_intake_then_enrichment(store, tmp_path):
+def test_run_case_traces_agents_in_pipeline_order(store, tmp_path):
     llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON])
     tracer = Tracer(tmp_path / "traces")
 
@@ -130,4 +130,4 @@ def test_run_case_traces_intake_then_enrichment(store, tmp_path):
         line["agent"] for line in map(json.loads, lines) if line["event"] == "agent_attempt"
     ]
 
-    assert agents == ["intake", "enrichment"]
+    assert agents == ["intake", "enrichment", "risk_scoring"]
