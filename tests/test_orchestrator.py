@@ -39,6 +39,8 @@ VALID_RISK_JSON = (
     '"rationale": "Newer masonry home with no claims and excellent credit."}'
 )
 
+VALID_RECOMMENDATION_JSON = '{"decision": "approve", "reasons": ["Low risk"]}'
+
 # VALID_INTAKE_JSON with year_built (a required field) null, so intake lists it in
 # missing_fields and enrichment must be skipped (DESIGN.md 7.3).
 MISSING_YEAR_INTAKE_JSON = json.dumps({**json.loads(VALID_INTAKE_JSON), "year_built": None})
@@ -51,7 +53,7 @@ def store(tmp_path):
 
 # ---------- case record ----------
 def test_run_case_uses_application_id_as_case_id(store):
-    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON])
+    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON, VALID_RECOMMENDATION_JSON])
 
     case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
 
@@ -59,7 +61,7 @@ def test_run_case_uses_application_id_as_case_id(store):
 
 
 def test_run_case_keeps_raw_application_unchanged_in_case(store):
-    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON])
+    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON, VALID_RECOMMENDATION_JSON])
 
     case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
 
@@ -68,7 +70,7 @@ def test_run_case_keeps_raw_application_unchanged_in_case(store):
 
 # ---------- agent sections ----------
 def test_run_case_writes_intake_section(store):
-    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON])
+    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON, VALID_RECOMMENDATION_JSON])
 
     case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
 
@@ -76,7 +78,7 @@ def test_run_case_writes_intake_section(store):
 
 
 def test_run_case_writes_enrichment_section(store):
-    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON])
+    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON, VALID_RECOMMENDATION_JSON])
 
     case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
 
@@ -84,11 +86,47 @@ def test_run_case_writes_enrichment_section(store):
 
 
 def test_run_case_writes_risk_section(store):
-    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON])
+    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON, VALID_RECOMMENDATION_JSON])
 
     case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
 
     assert case["risk"]["risk_level"] == "low"
+
+
+def test_run_case_writes_recommendation_section(store):
+    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON, VALID_RECOMMENDATION_JSON])
+
+    case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
+
+    assert case["recommendation"]["decision"] == "approve"
+
+
+# ---------- case status ----------
+def test_run_case_approve_sets_status_complete(store):
+    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON, VALID_RECOMMENDATION_JSON])
+
+    case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
+
+    assert case["status"] == "complete"
+
+
+def test_run_case_missing_fields_sets_status_referred(store):
+    # One response only: G2 refers the case without an LLM call (DESIGN.md 5.4).
+    llm = FakeLLM([MISSING_YEAR_INTAKE_JSON])
+
+    case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
+
+    assert case["status"] == "referred"
+
+
+# ---------- review queue ----------
+def test_run_case_referred_case_is_in_review_queue(store):
+    # Missing year_built: G2 refers the case, which must land in the review queue (DESIGN.md 8).
+    llm = FakeLLM([MISSING_YEAR_INTAKE_JSON])
+
+    case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
+
+    assert [entry["case_id"] for entry in store.review_queue()] == [case["case_id"]]
 
 
 def test_run_case_intake_with_missing_fields_skips_enrichment(store):
@@ -111,7 +149,7 @@ def test_run_case_intake_with_missing_fields_skips_risk_scoring(store):
 
 # ---------- saving ----------
 def test_run_case_saved_case_matches_returned_case(store):
-    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON])
+    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON, VALID_RECOMMENDATION_JSON])
 
     case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
 
@@ -120,7 +158,7 @@ def test_run_case_saved_case_matches_returned_case(store):
 
 # ---------- tracing ----------
 def test_run_case_traces_agents_in_pipeline_order(store, tmp_path):
-    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON])
+    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON, VALID_RECOMMENDATION_JSON])
     tracer = Tracer(tmp_path / "traces")
 
     case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES, tracer=tracer)
@@ -130,4 +168,15 @@ def test_run_case_traces_agents_in_pipeline_order(store, tmp_path):
         line["agent"] for line in map(json.loads, lines) if line["event"] == "agent_attempt"
     ]
 
-    assert agents == ["intake", "enrichment", "risk_scoring"]
+    assert agents == ["intake", "enrichment", "risk_scoring", "recommendation"]
+
+
+def test_run_case_writes_case_summary_last(store, tmp_path):
+    # Missing year_built: G2 refers the case; the trace must still end with a summary line.
+    llm = FakeLLM([MISSING_YEAR_INTAKE_JSON])
+    tracer = Tracer(tmp_path / "traces")
+
+    case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES, tracer=tracer)
+
+    lines = (tmp_path / "traces" / f"{case['case_id']}.jsonl").read_text().splitlines()
+    assert json.loads(lines[-1])["event"] == "case_summary"
