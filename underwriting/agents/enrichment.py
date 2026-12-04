@@ -1,11 +1,35 @@
 """Enrichment agent: looks the applicant up in the mock sources (DESIGN.md 5.2)."""
 
+import json
 from typing import Any
 
 from underwriting.llm.base import LLMClient
+from underwriting.models import EnrichmentOutput
+
+SYSTEM_PROMPT = """You review external records gathered for a property insurance application.
+
+Write a short summary (two or three sentences) of the findings that matter for risk:
+claims, roof age, construction, hazards, credit, inspection findings, data gaps, and any
+disagreement between the application and the records. Use only the findings given.
+
+Return JSON only: {"summary": "..."}"""
 
 
 def enrichment_agent(
     intake: dict[str, Any], llm: LLMClient, sources: dict[str, dict[str, Any]]
 ) -> dict[str, Any]:
-    raise NotImplementedError
+    applicant_id = intake["applicant_id"]
+    findings = {
+        "credit_band": sources["credit_bureau"].get(applicant_id),
+        "claims_history": sources["claims_history"].get(applicant_id),
+        "property_records": sources["property_records"].get(applicant_id),
+        "hazards": sources["hazard_data"].get(applicant_id),
+        "inspection": sources["inspection_reports"].get(applicant_id),
+        # Not computed yet; later RED steps will drive these.
+        "data_gaps": [],
+        "discrepancies": [],
+    }
+    user = f"<findings>\n{json.dumps(findings, indent=2)}\n</findings>"
+    response = llm.complete(SYSTEM_PROMPT, user)
+    summary = json.loads(response.text)["summary"]
+    return EnrichmentOutput(**findings, summary=summary).model_dump()
