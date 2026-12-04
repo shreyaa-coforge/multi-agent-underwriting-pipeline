@@ -72,6 +72,9 @@ def run_case(
             recommendation_inputs["intake"], recommendation_inputs["risk"], client
         ),
     )
+    # complete for approve or deny, referred for refer (DESIGN.md 8).
+    decision = case["recommendation"]["decision"]
+    case["status"] = "referred" if decision == "refer" else "complete"
     store.save(case)
     return case
 
