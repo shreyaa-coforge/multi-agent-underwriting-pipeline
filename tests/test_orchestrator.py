@@ -217,6 +217,27 @@ def test_run_case_failed_attempts_recorded_in_errors(store, recorded_sleeps):
     assert [e["attempt"] for e in case["errors"]] == [1, 2]
 
 
+# ---------- escalation ----------
+def test_run_case_timeout_on_every_attempt_marks_case_referred(store, recorded_sleeps):
+    # Scenario 7: risk scoring times out on all 3 attempts. No recommendation response is
+    # queued, because G1 must refer the case without an LLM call (DESIGN.md 7.2).
+    llm = FakeLLM(
+        [
+            VALID_INTAKE_JSON,
+            SUMMARY_JSON,
+            LLMTimeoutError(),
+            LLMTimeoutError(),
+            LLMTimeoutError(),
+        ]
+    )
+
+    case = run_case(
+        RAW_APP, llm=llm, store=store, sources=SOURCES, sleep=recorded_sleeps.append
+    )
+
+    assert case["status"] == "referred"
+
+
 def test_run_case_intake_with_missing_fields_skips_enrichment(store):
     # One response only: an enrichment call would make FakeLLM raise.
     llm = FakeLLM([MISSING_YEAR_INTAKE_JSON])
