@@ -115,3 +115,20 @@ def test_tracer_missing_usage_is_null_not_zero(tmp_path):
     line = json.loads((tmp_path / "APP-001.jsonl").read_text().splitlines()[0])
 
     assert line["input_tokens"] is None
+
+
+def test_tracer_step_without_llm_call_logs_zero_tokens(tmp_path):
+    # A guardrail step decides in code and never calls the LLM (DESIGN.md 9).
+    Tracer(tmp_path).run(
+        case_id="APP-001",
+        step=4,
+        agent="recommendation",
+        attempt=1,
+        inputs={"x": 1},
+        llm=FakeLLM([]),
+        call=lambda llm: {"decision": "refer"},
+    )
+
+    line = json.loads((tmp_path / "APP-001.jsonl").read_text().splitlines()[0])
+
+    assert (line["input_tokens"], line["output_tokens"], line["model"]) == (0, 0, None)
