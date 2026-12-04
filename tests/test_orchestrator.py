@@ -345,6 +345,17 @@ def test_run_case_recommendation_failure_orchestrator_writes_refer(store, record
     assert decision == {"decision": "refer", "guardrail_applied": "recommendation_failed"}
 
 
+# ---------- risk_llm ----------
+def test_run_case_risk_llm_is_used_for_risk_scoring(store):
+    # Only the risk agent uses risk_llm; the others use llm (DESIGN.md 7.4).
+    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RECOMMENDATION_JSON])
+    risk_llm = FakeLLM([VALID_RISK_JSON])
+
+    case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES, risk_llm=risk_llm)
+
+    assert case["risk"]["risk_level"] == "low"
+
+
 def test_run_case_timeout_on_every_attempt_adds_case_to_review_queue(store, recorded_sleeps):
     # Scenario 7: an escalated case goes to a human underwriter (DESIGN.md 7.2).
     llm = FakeLLM(
