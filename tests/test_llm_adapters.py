@@ -25,3 +25,12 @@ def test_claude_adapter_returns_text_from_messages_response():
     response = adapter.complete("sys", "usr")
 
     assert response.text == "hello"
+
+
+def test_claude_adapter_records_input_tokens_from_usage():
+    # The fake's usage reports 12 input tokens.
+    adapter = ClaudeFoundryAdapter(_FakeAnthropicClient(), model="opus-test")
+
+    response = adapter.complete("sys", "usr")
+
+    assert response.input_tokens == 12
