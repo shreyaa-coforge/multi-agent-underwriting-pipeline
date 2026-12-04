@@ -101,6 +101,15 @@ def test_run_case_writes_recommendation_section(store):
     assert case["recommendation"]["decision"] == "approve"
 
 
+# ---------- case status ----------
+def test_run_case_approve_sets_status_complete(store):
+    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON, VALID_RECOMMENDATION_JSON])
+
+    case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
+
+    assert case["status"] == "complete"
+
+
 def test_run_case_intake_with_missing_fields_skips_enrichment(store):
     # One response only: an enrichment call would make FakeLLM raise.
     llm = FakeLLM([MISSING_YEAR_INTAKE_JSON])
