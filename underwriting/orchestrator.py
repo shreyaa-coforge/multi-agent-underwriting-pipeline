@@ -76,6 +76,10 @@ def run_case(
     decision = case["recommendation"]["decision"]
     case["status"] = "referred" if decision == "refer" else "complete"
     store.save(case)
+    # A referred case goes to a human underwriter through the review queue (DESIGN.md 8).
+    if decision == "refer":
+        reasons = case["recommendation"]["reasons"]
+        store.add_to_review_queue(case["case_id"], reasons[0] if reasons else "refer")
     return case
 
 
