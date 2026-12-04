@@ -64,6 +64,16 @@ SOURCES_WITH_OLDER_ROOF = {
 }
 
 
+# INTAKE says built 2015; records say 2011. Only 4 years apart, below the DESIGN.md 5.2
+# threshold ("5 years or more apart"), so it must not be flagged.
+SOURCES_WITH_YEAR_BUILT_FOUR_OFF = {
+    **SOURCES,
+    "property_records": {
+        "CUST-1001": {"year_built": 2011, "roof_age_years": 9, "construction_type": "masonry"}
+    },
+}
+
+
 def _sources_without_applicant(source: str) -> dict:
     """A copy of SOURCES with CUST-1001 removed from one source only."""
     return {
@@ -115,3 +125,11 @@ def test_enrichment_agent_roof_age_five_years_off_appears_in_discrepancies():
     result = enrichment_agent(INTAKE, llm=FakeLLM([SUMMARY_JSON]), sources=SOURCES_WITH_OLDER_ROOF)
 
     assert "roof_age_years" in [d["field"] for d in result["discrepancies"]]
+
+
+def test_enrichment_agent_year_built_four_years_off_is_not_a_discrepancy():
+    result = enrichment_agent(
+        INTAKE, llm=FakeLLM([SUMMARY_JSON]), sources=SOURCES_WITH_YEAR_BUILT_FOUR_OFF
+    )
+
+    assert result["discrepancies"] == []
