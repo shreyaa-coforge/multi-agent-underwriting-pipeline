@@ -119,6 +119,16 @@ def test_run_case_missing_fields_sets_status_referred(store):
     assert case["status"] == "referred"
 
 
+# ---------- review queue ----------
+def test_run_case_referred_case_is_in_review_queue(store):
+    # Missing year_built: G2 refers the case, which must land in the review queue (DESIGN.md 8).
+    llm = FakeLLM([MISSING_YEAR_INTAKE_JSON])
+
+    case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
+
+    assert [entry["case_id"] for entry in store.review_queue()] == [case["case_id"]]
+
+
 def test_run_case_intake_with_missing_fields_skips_enrichment(store):
     # One response only: an enrichment call would make FakeLLM raise.
     llm = FakeLLM([MISSING_YEAR_INTAKE_JSON])
