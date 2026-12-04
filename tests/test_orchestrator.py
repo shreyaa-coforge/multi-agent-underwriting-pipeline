@@ -1,0 +1,47 @@
+import json
+
+import pytest
+
+from tests.conftest import FakeLLM
+from underwriting.mock_data import mock_sources, sample_applications
+from underwriting.orchestrator import run_case
+from underwriting.store import CaseStore
+
+# Scenario 1 from the synthetic sample set: a complete homeowners application (DESIGN.md 11).
+RAW_APP = next(s["application"] for s in sample_applications() if s["scenario"] == 1)
+
+SOURCES = mock_sources()
+
+# What a correct intake answer for RAW_APP's text looks like (DESIGN.md 5.1). "Brick" is
+# masonry. Occupancy is null: "my ... house" does not state it, and intake never guesses.
+VALID_INTAKE_JSON = json.dumps(
+    {
+        "full_name": "Daniel Okafor",
+        "property_address": "18 Maple Court",
+        "coverage_type": "homeowners",
+        "property_type": "single_family",
+        "year_built": 2015,
+        "construction_type": "masonry",
+        "dwelling_coverage_amount": 350000,
+        "square_feet": 2100,
+        "roof_age_years": 9,
+        "occupancy": None,
+        "self_reported_claims": [],
+    }
+)
+
+SUMMARY_JSON = '{"summary": "Low risk."}'
+
+
+@pytest.fixture
+def store(tmp_path):
+    return CaseStore(tmp_path)
+
+
+# ---------- case record ----------
+def test_run_case_uses_application_id_as_case_id(store):
+    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON])
+
+    case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
+
+    assert case["case_id"] == RAW_APP["application_id"]
