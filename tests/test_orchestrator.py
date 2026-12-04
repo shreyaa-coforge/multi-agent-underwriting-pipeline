@@ -45,3 +45,12 @@ def test_run_case_uses_application_id_as_case_id(store):
     case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
 
     assert case["case_id"] == RAW_APP["application_id"]
+
+
+# ---------- agent sections ----------
+def test_run_case_writes_intake_section(store):
+    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON])
+
+    case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
+
+    assert case["intake"]["applicant_id"] == RAW_APP["applicant_id"]
