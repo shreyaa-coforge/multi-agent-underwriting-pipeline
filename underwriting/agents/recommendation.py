@@ -25,6 +25,16 @@ Rules:
 def recommendation_agent(
     intake: dict[str, Any] | None, risk: dict[str, Any] | None, llm: LLMClient
 ) -> dict[str, Any]:
+    # G2: intake failed or is incomplete, so refer without an LLM call (DESIGN.md 5.4).
+    if intake is None or intake["missing_fields"]:
+        reason = (
+            "Intake failed"
+            if intake is None
+            else f"Missing required fields: {', '.join(intake['missing_fields'])}"
+        )
+        return RecommendationOutput(
+            decision="refer", reasons=[reason], guardrail_applied="G2"
+        ).model_dump()
     user = (
         f"<intake>\n{json.dumps(intake, indent=2)}\n</intake>\n"
         f"<risk>\n{json.dumps(risk, indent=2)}\n</risk>"
