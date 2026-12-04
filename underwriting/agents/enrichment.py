@@ -6,6 +6,9 @@ from typing import Any
 from underwriting.llm.base import LLMClient
 from underwriting.models import EnrichmentOutput
 
+# Inspection reports are not here: most homes have none, so a missing one is not a gap.
+GAP_SOURCES = ["credit_bureau", "claims_history", "property_records", "hazard_data"]
+
 SYSTEM_PROMPT = """You review external records gathered for a property insurance application.
 
 Write a short summary (two or three sentences) of the findings that matter for risk:
@@ -25,8 +28,9 @@ def enrichment_agent(
         "property_records": sources["property_records"].get(applicant_id),
         "hazards": sources["hazard_data"].get(applicant_id),
         "inspection": sources["inspection_reports"].get(applicant_id),
-        # Not computed yet; later RED steps will drive these.
-        "data_gaps": [],
+        # A missing entry is a gap; an empty claims list is "confirmed no claims", not a gap.
+        "data_gaps": [name for name in GAP_SOURCES if applicant_id not in sources[name]],
+        # Not computed yet; a later RED step will drive this.
         "discrepancies": [],
     }
     user = f"<findings>\n{json.dumps(findings, indent=2)}\n</findings>"
