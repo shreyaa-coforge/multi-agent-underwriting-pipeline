@@ -6,6 +6,7 @@ from typing import Any
 
 from underwriting.agents.enrichment import enrichment_agent
 from underwriting.agents.intake import intake_agent
+from underwriting.agents.risk_scoring import risk_scoring_agent
 from underwriting.llm.base import LLMClient
 from underwriting.store import CaseStore
 from underwriting.tracing import Tracer
@@ -50,6 +51,17 @@ def run_case(
     case["enrichment"] = _run_agent(
         tracer, case["case_id"], 2, "enrichment", enrichment_inputs, llm,
         lambda client: enrichment_agent(enrichment_inputs["intake"], client, sources),
+    )
+    store.save(case)
+    if case["enrichment"] is None:
+        return case
+    # Risk scoring sees only the intake and enrichment sections (DESIGN.md 4).
+    risk_inputs = {"intake": case["intake"], "enrichment": case["enrichment"]}
+    case["risk"] = _run_agent(
+        tracer, case["case_id"], 3, "risk_scoring", risk_inputs, llm,
+        lambda client: risk_scoring_agent(
+            risk_inputs["intake"], risk_inputs["enrichment"], client
+        ),
     )
     store.save(case)
     return case

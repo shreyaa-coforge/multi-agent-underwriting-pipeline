@@ -33,6 +33,12 @@ VALID_INTAKE_JSON = json.dumps(
 
 SUMMARY_JSON = '{"summary": "Low risk."}'
 
+# A valid risk answer (DESIGN.md 5.3). No risk_level: code sets it from the score (0.2 is low).
+VALID_RISK_JSON = (
+    '{"risk_score": 0.2, "risk_factors": [], "mitigating_factors": ["masonry", "no claims"], '
+    '"rationale": "Newer masonry home with no claims and excellent credit."}'
+)
+
 # VALID_INTAKE_JSON with year_built (a required field) null, so intake lists it in
 # missing_fields and enrichment must be skipped (DESIGN.md 7.3).
 MISSING_YEAR_INTAKE_JSON = json.dumps({**json.loads(VALID_INTAKE_JSON), "year_built": None})
@@ -45,7 +51,7 @@ def store(tmp_path):
 
 # ---------- case record ----------
 def test_run_case_uses_application_id_as_case_id(store):
-    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON])
+    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON])
 
     case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
 
@@ -53,7 +59,7 @@ def test_run_case_uses_application_id_as_case_id(store):
 
 
 def test_run_case_keeps_raw_application_unchanged_in_case(store):
-    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON])
+    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON])
 
     case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
 
@@ -62,7 +68,7 @@ def test_run_case_keeps_raw_application_unchanged_in_case(store):
 
 # ---------- agent sections ----------
 def test_run_case_writes_intake_section(store):
-    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON])
+    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON])
 
     case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
 
@@ -70,11 +76,19 @@ def test_run_case_writes_intake_section(store):
 
 
 def test_run_case_writes_enrichment_section(store):
-    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON])
+    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON])
 
     case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
 
     assert case["enrichment"]["summary"] == "Low risk."
+
+
+def test_run_case_writes_risk_section(store):
+    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON])
+
+    case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
+
+    assert case["risk"]["risk_level"] == "low"
 
 
 def test_run_case_intake_with_missing_fields_skips_enrichment(store):
@@ -86,9 +100,18 @@ def test_run_case_intake_with_missing_fields_skips_enrichment(store):
     assert case["enrichment"] is None
 
 
+def test_run_case_intake_with_missing_fields_skips_risk_scoring(store):
+    # One response only: a risk scoring call would make FakeLLM raise.
+    llm = FakeLLM([MISSING_YEAR_INTAKE_JSON])
+
+    case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
+
+    assert case["risk"] is None
+
+
 # ---------- saving ----------
 def test_run_case_saved_case_matches_returned_case(store):
-    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON])
+    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON])
 
     case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
 
@@ -96,8 +119,8 @@ def test_run_case_saved_case_matches_returned_case(store):
 
 
 # ---------- tracing ----------
-def test_run_case_traces_intake_then_enrichment(store, tmp_path):
-    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON])
+def test_run_case_traces_agents_in_pipeline_order(store, tmp_path):
+    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON])
     tracer = Tracer(tmp_path / "traces")
 
     case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES, tracer=tracer)
@@ -107,4 +130,4 @@ def test_run_case_traces_intake_then_enrichment(store, tmp_path):
         line["agent"] for line in map(json.loads, lines) if line["event"] == "agent_attempt"
     ]
 
-    assert agents == ["intake", "enrichment"]
+    assert agents == ["intake", "enrichment", "risk_scoring"]
