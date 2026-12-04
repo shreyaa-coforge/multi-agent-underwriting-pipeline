@@ -47,6 +47,12 @@ LEVEL_CASES = [(0.39, "low"), (0.4, "medium"), (0.7, "medium"), (0.71, "high")]
 LEVEL_IDS = ["0.39-low", "0.4-medium", "0.7-medium", "0.71-high"]
 
 
+# The LLM sends a level that contradicts its own score; code must set the level from the score.
+HIGH_SCORE_LOW_LEVEL_JSON = json.dumps(
+    {**json.loads(VALID_RISK_JSON), "risk_score": 0.9, "risk_level": "low"}
+)
+
+
 def _risk_json_with_score(score: float) -> str:
     """VALID_RISK_JSON with risk_score replaced."""
     return json.dumps({**json.loads(VALID_RISK_JSON), "risk_score": score})
@@ -67,3 +73,11 @@ def test_risk_scoring_agent_risk_level_from_score(score, level):
     result = risk_scoring_agent(INTAKE, ENRICHMENT, llm=llm)
 
     assert result["risk_level"] == level
+
+
+def test_risk_scoring_agent_ignores_risk_level_from_llm():
+    llm = FakeLLM([HIGH_SCORE_LOW_LEVEL_JSON])
+
+    result = risk_scoring_agent(INTAKE, ENRICHMENT, llm=llm)
+
+    assert result["risk_level"] == "high"
