@@ -71,3 +71,10 @@ def test_enrichment_agent_missing_source_entry_is_in_data_gaps(source):
     result = enrichment_agent(INTAKE, llm=FakeLLM([SUMMARY_JSON]), sources=sources)
 
     assert source in result["data_gaps"]
+
+
+def test_enrichment_agent_no_inspection_report_is_not_a_data_gap():
+    # SOURCES has no inspection report for CUST-1001, which is normal (DESIGN.md 5.2).
+    result = enrichment_agent(INTAKE, llm=FakeLLM([SUMMARY_JSON]), sources=SOURCES)
+
+    assert "inspection_reports" not in result["data_gaps"]
