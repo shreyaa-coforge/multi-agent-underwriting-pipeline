@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 from typing import Any
 
+from underwriting.agents.intake import intake_agent
 from underwriting.llm.base import LLMClient
 from underwriting.store import CaseStore
 
@@ -15,7 +16,7 @@ def run_case(
 ) -> dict[str, Any]:
     now = datetime.now(UTC).isoformat()
     # Case record shape from DESIGN.md 8; each agent's section starts empty.
-    return {
+    case = {
         "case_id": raw_application["application_id"],
         "status": "in_progress",
         "created_at": now,
@@ -28,3 +29,6 @@ def run_case(
         "errors": [],
         "escalation": None,
     }
+    # Intake sees only the raw application (DESIGN.md 4).
+    case["intake"] = intake_agent(case["raw_application"], llm)
+    return case
