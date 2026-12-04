@@ -35,6 +35,9 @@ def run_case(
     # Intake sees only the raw application (DESIGN.md 4).
     case["intake"] = intake_agent(case["raw_application"], llm)
     store.save(case)
+    # Missing fields mean G2 will refer the case, so enrichment is skipped (DESIGN.md 7.3).
+    if case["intake"]["missing_fields"]:
+        return case
     # Enrichment sees only the intake section, plus the mock sources (DESIGN.md 4).
     case["enrichment"] = enrichment_agent(case["intake"], llm, sources)
     store.save(case)
