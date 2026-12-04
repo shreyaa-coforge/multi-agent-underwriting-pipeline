@@ -3,6 +3,7 @@ import json
 import pytest
 
 from tests.conftest import FakeLLM
+from underwriting.llm.base import LLMResponse
 from underwriting.tracing import Tracer
 
 # Every key a trace line must have (DESIGN.md 9).
@@ -24,6 +25,18 @@ TRACE_FIELDS = [
     "duration_ms",
     "timestamp",
 ]
+
+
+class _NoUsageLLM:
+    """A client whose vendor returned no usage data, so both token counts are None."""
+
+    def complete(self, system: str, user: str) -> LLMResponse:
+        return LLMResponse(
+            text="hi", input_tokens=None, output_tokens=None, provider="fake", model="fake-model"
+        )
+
+
+_no_usage_llm = _NoUsageLLM()
 
 
 def _first_trace_line(tmp_path) -> dict:
@@ -86,3 +99,19 @@ def test_tracer_records_input_tokens_from_llm_response(tmp_path):
     line = _first_trace_line(tmp_path)
 
     assert line["input_tokens"] == 10
+
+
+def test_tracer_missing_usage_is_null_not_zero(tmp_path):
+    Tracer(tmp_path).run(
+        case_id="APP-001",
+        step=1,
+        agent="intake",
+        attempt=1,
+        inputs={"x": 1},
+        llm=_no_usage_llm,
+        call=lambda llm: {"text": llm.complete("s", "u").text},
+    )
+
+    line = json.loads((tmp_path / "APP-001.jsonl").read_text().splitlines()[0])
+
+    assert line["input_tokens"] is None
