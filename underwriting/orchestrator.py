@@ -9,9 +9,21 @@ from underwriting.agents.enrichment import enrichment_agent
 from underwriting.agents.intake import intake_agent
 from underwriting.agents.recommendation import recommendation_agent
 from underwriting.agents.risk_scoring import risk_scoring_agent
-from underwriting.llm.base import LLMClient
+from underwriting.llm.base import (
+    InvalidLLMOutputError,
+    LLMClient,
+    LLMTimeoutError,
+    LLMUnavailableError,
+)
 from underwriting.store import CaseStore
 from underwriting.tracing import Tracer
+
+# Retry policy (DESIGN.md 7.1). LLMConfigError is not here: retrying can't fix it.
+MAX_ATTEMPTS = 3
+BACKOFF_SECONDS = [0.5, 1.0]  # wait before attempt 2, then before attempt 3
+RETRYABLE_ERRORS = (LLMTimeoutError, LLMUnavailableError, InvalidLLMOutputError)
+
+AgentCall = Callable[[LLMClient], dict[str, Any]]
 
 
 def run_case(
@@ -20,6 +32,7 @@ def run_case(
     store: CaseStore,
     sources: dict[str, dict[str, Any]],
     tracer: Tracer | None = None,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> dict[str, Any]:
     started = time.monotonic()
     now = datetime.now(UTC).isoformat()
@@ -37,12 +50,37 @@ def run_case(
         "errors": [],
         "escalation": None,
     }
+
+    def run_step(step: int, agent: str, inputs: dict[str, Any], call: AgentCall) -> dict[str, Any]:
+        """Run one agent with retry and backoff; each attempt is traced (DESIGN.md 7.1, 9)."""
+        for attempt in range(1, MAX_ATTEMPTS + 1):
+            try:
+                if tracer is None:
+                    return call(llm)
+                return tracer.run(
+                    case_id=case["case_id"], step=step, agent=agent, attempt=attempt,
+                    inputs=inputs, llm=llm, call=call,
+                )
+            except RETRYABLE_ERRORS as error:
+                case["errors"].append(
+                    {
+                        "agent": agent,
+                        "attempt": attempt,
+                        "error": f"{type(error).__name__}: {error}",
+                        "timestamp": datetime.now(UTC).isoformat(),
+                    }
+                )
+                if attempt == MAX_ATTEMPTS:
+                    raise  # exhausted retries are not handled yet
+                sleep(BACKOFF_SECONDS[attempt - 1])
+        raise AssertionError("unreachable: the loop returns or raises")
+
     # The record is saved after every step (DESIGN.md 2).
     store.save(case)
     # Intake sees only the raw application (DESIGN.md 4).
     intake_inputs = {"raw_application": case["raw_application"]}
-    case["intake"] = _run_agent(
-        tracer, case["case_id"], 1, "intake", intake_inputs, llm,
+    case["intake"] = run_step(
+        1, "intake", intake_inputs,
         lambda client: intake_agent(intake_inputs["raw_application"], client),
     )
     store.save(case)
@@ -51,16 +89,16 @@ def run_case(
     if not case["intake"]["missing_fields"]:
         # Enrichment sees only the intake section, plus the mock sources (DESIGN.md 4).
         enrichment_inputs = {"intake": case["intake"]}
-        case["enrichment"] = _run_agent(
-            tracer, case["case_id"], 2, "enrichment", enrichment_inputs, llm,
+        case["enrichment"] = run_step(
+            2, "enrichment", enrichment_inputs,
             lambda client: enrichment_agent(enrichment_inputs["intake"], client, sources),
         )
         store.save(case)
     if case["enrichment"] is not None:
         # Risk scoring sees only the intake and enrichment sections (DESIGN.md 4).
         risk_inputs = {"intake": case["intake"], "enrichment": case["enrichment"]}
-        case["risk"] = _run_agent(
-            tracer, case["case_id"], 3, "risk_scoring", risk_inputs, llm,
+        case["risk"] = run_step(
+            3, "risk_scoring", risk_inputs,
             lambda client: risk_scoring_agent(
                 risk_inputs["intake"], risk_inputs["enrichment"], client
             ),
@@ -68,8 +106,8 @@ def run_case(
         store.save(case)
     # Recommendation always runs; its guardrails handle a missing intake or risk (DESIGN.md 5.4).
     recommendation_inputs = {"intake": case["intake"], "risk": case["risk"]}
-    case["recommendation"] = _run_agent(
-        tracer, case["case_id"], 4, "recommendation", recommendation_inputs, llm,
+    case["recommendation"] = run_step(
+        4, "recommendation", recommendation_inputs,
         lambda client: recommendation_agent(
             recommendation_inputs["intake"], recommendation_inputs["risk"], client
         ),
@@ -91,20 +129,3 @@ def run_case(
             duration_ms=round((time.monotonic() - started) * 1000),
         )
     return case
-
-
-def _run_agent(
-    tracer: Tracer | None,
-    case_id: str,
-    step: int,
-    agent: str,
-    inputs: dict[str, Any],
-    llm: LLMClient,
-    call: Callable[[LLMClient], dict[str, Any]],
-) -> dict[str, Any]:
-    """Run one agent attempt, through the tracer when there is one."""
-    if tracer is None:
-        return call(llm)
-    return tracer.run(
-        case_id=case_id, step=step, agent=agent, attempt=1, inputs=inputs, llm=llm, call=call
-    )
