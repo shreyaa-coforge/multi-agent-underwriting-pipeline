@@ -1,0 +1,45 @@
+from tests.conftest import FakeLLM
+from underwriting.agents.recommendation import recommendation_agent
+
+# Synthetic intake output for a complete, supported application (DESIGN.md 5.1).
+INTAKE = {
+    "applicant_id": "CUST-1001",
+    "full_name": "Daniel Okafor",
+    "property_address": "18 Maple Court",
+    "coverage_type": "homeowners",
+    "property_type": "single_family",
+    "year_built": 2015,
+    "construction_type": "masonry",
+    "dwelling_coverage_amount": 350000,
+    "square_feet": 2100,
+    "roof_age_years": 9,
+    "occupancy": "owner",
+    "self_reported_claims": [],
+    "missing_fields": [],
+}
+
+# Synthetic risk output for a low-risk case (DESIGN.md 5.3).
+RISK = {
+    "risk_score": 0.2,
+    "risk_level": "low",
+    "risk_factors": [],
+    "mitigating_factors": ["masonry", "no claims"],
+    "rationale": "Newer masonry home with no claims and excellent credit.",
+}
+
+VALID_RECOMMENDATION_JSON = '{"decision": "approve", "reasons": ["Low risk"]}'
+
+
+class _ExplodingLLM:
+    def complete(self, system: str, user: str):
+        raise AssertionError("LLM should not be called when a guardrail applies")
+
+
+_exploding_llm = _ExplodingLLM()
+
+
+# ---------- happy path ----------
+def test_recommendation_agent_returns_llm_decision():
+    result = recommendation_agent(INTAKE, RISK, llm=FakeLLM([VALID_RECOMMENDATION_JSON]))
+
+    assert result["decision"] == "approve"
