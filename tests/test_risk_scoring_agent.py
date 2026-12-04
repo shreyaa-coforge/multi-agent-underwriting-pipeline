@@ -1,3 +1,4 @@
+import copy
 import json
 
 import pytest
@@ -77,6 +78,15 @@ def test_risk_scoring_agent_sends_data_gaps_to_llm():
 
     _system, user = llm.calls[0]
     assert "claims_history" in user
+
+
+# ---------- inputs ----------
+def test_risk_scoring_agent_does_not_mutate_enrichment():
+    enrichment = copy.deepcopy(ENRICHMENT)
+
+    risk_scoring_agent(INTAKE, enrichment, llm=FakeLLM([VALID_RISK_JSON]))
+
+    assert enrichment == ENRICHMENT
 
 
 # ---------- risk level ----------
