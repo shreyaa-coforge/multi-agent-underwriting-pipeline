@@ -198,8 +198,11 @@ the system prompt in different parameters, and mapping that is the adapter's job
 | prices | `llm/pricing.py` | Price per token for each model, entered by me |
 
 - Adapters receive an already-built SDK client in their constructor, so tests can pass a fake one.
-- `LLM_PROVIDER=anthropic_foundry` builds `FallbackLLM(Opus adapter, Sonnet adapter)`.
-  `LLM_PROVIDER=openai` builds one `OpenAIAdapter`. Switching vendors changes `.env`, not code.
+- `LLM_PROVIDER=anthropic_foundry` (default) builds `FallbackLLM(Opus adapter, OpenAI
+  adapter)`: Claude Opus through Azure Foundry first, then OpenAI through my personal key.
+  The fallback is a different vendor on purpose, so it still works if Foundry is down.
+  `LLM_PROVIDER=openai` builds one `OpenAIAdapter` on its own (the vendor-swap demo).
+  Switching vendors changes `.env`, not code.
 - The SDK clients are built with their own automatic retries turned off and a timeout of
   `LLM_TIMEOUT_SECONDS`, so every retry happens in the orchestrator and shows in the trace.
 
@@ -214,8 +217,8 @@ the system prompt in different parameters, and mapping that is the adapter's job
 
 ### 6.4 Configuration (`.env`, never committed; `.env.example` lists the names)
 
-`LLM_PROVIDER`, `AZURE_FOUNDRY_ENDPOINT`, `AZURE_FOUNDRY_API_KEY`, `CLAUDE_PRIMARY_MODEL`
-(Opus), `CLAUDE_FALLBACK_MODEL` (Sonnet), `OPENAI_API_KEY`, `OPENAI_MODEL`,
+`LLM_PROVIDER`, `AZURE_FOUNDRY_ENDPOINT`, `AZURE_FOUNDRY_API_KEY`, `CLAUDE_MODEL`
+(Opus), `OPENAI_API_KEY`, `OPENAI_MODEL`,
 `LLM_TIMEOUT_SECONDS` (default 30).
 
 ## 7. Failure handling
@@ -230,7 +233,7 @@ the system prompt in different parameters, and mapping that is the adapter's job
 | Retried | `LLMTimeoutError`, `LLMUnavailableError`, `InvalidLLMOutputError` |
 | Not retried | `LLMConfigError` and any other exception: escalate straight away |
 
-Fallback happens inside one attempt (Opus, then Sonnet). Retry happens across attempts.
+Fallback happens inside one attempt (Opus, then OpenAI). Retry happens across attempts.
 
 ### 7.2 Escalation
 
@@ -358,7 +361,7 @@ lookups are independent and could run in parallel if enrichment turns out to be 
 - **Traced for the submission:** scenarios 1, 2, and 3.
 - **Failure demonstration:** scenarios 7 and 8.
 - Tested with FakeLLM only: malformed JSON (retried), a config error (not retried), G3
-  overriding `approve`, the recommendation agent failing, Opus failing and Sonnet answering,
+  overriding `approve`, the recommendation agent failing, Opus failing and OpenAI answering,
   and context bleed.
 
 ## 12. CI
