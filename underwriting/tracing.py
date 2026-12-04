@@ -23,6 +23,13 @@ class _RecordingLLM:
         return response
 
 
+def _total(counts: list[int | None]) -> int | None:
+    """Sum of token counts; None if any is unknown, 0 if there was no call (DESIGN.md 9)."""
+    if any(count is None for count in counts):
+        return None
+    return sum(counts)
+
+
 class Tracer:
     def __init__(self, trace_dir: Path, prices: dict[str, Any] | None = None) -> None:
         self.trace_dir = Path(trace_dir)
@@ -56,8 +63,8 @@ class Tracer:
             "provider": response.provider if response else None,
             "model": response.model if response else None,
             "fallback_used": response.fallback_used if response else False,
-            "input_tokens": response.input_tokens if response else 0,
-            "output_tokens": response.output_tokens if response else 0,
+            "input_tokens": _total([r.input_tokens for r in recorder.responses]),
+            "output_tokens": _total([r.output_tokens for r in recorder.responses]),
             "cost_usd": None,
             "duration_ms": duration_ms,
             "timestamp": datetime.now(UTC).isoformat(),
