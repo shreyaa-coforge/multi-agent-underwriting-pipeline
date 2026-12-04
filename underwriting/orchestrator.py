@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 from typing import Any
 
+from underwriting.agents.enrichment import enrichment_agent
 from underwriting.agents.intake import intake_agent
 from underwriting.llm.base import LLMClient
 from underwriting.store import CaseStore
@@ -31,4 +32,6 @@ def run_case(
     }
     # Intake sees only the raw application (DESIGN.md 4).
     case["intake"] = intake_agent(case["raw_application"], llm)
+    # Enrichment sees only the intake section, plus the mock sources (DESIGN.md 4).
+    case["enrichment"] = enrichment_agent(case["intake"], llm, sources)
     return case
