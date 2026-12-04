@@ -54,3 +54,11 @@ def test_run_case_writes_intake_section(store):
     case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
 
     assert case["intake"]["applicant_id"] == RAW_APP["applicant_id"]
+
+
+def test_run_case_writes_enrichment_section(store):
+    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON])
+
+    case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
+
+    assert case["enrichment"]["summary"] == "Low risk."
