@@ -100,6 +100,15 @@ def test_run_case_intake_with_missing_fields_skips_enrichment(store):
     assert case["enrichment"] is None
 
 
+def test_run_case_intake_with_missing_fields_skips_risk_scoring(store):
+    # One response only: a risk scoring call would make FakeLLM raise.
+    llm = FakeLLM([MISSING_YEAR_INTAKE_JSON])
+
+    case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
+
+    assert case["risk"] is None
+
+
 # ---------- saving ----------
 def test_run_case_saved_case_matches_returned_case(store):
     llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON])
