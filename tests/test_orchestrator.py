@@ -168,7 +168,7 @@ def test_run_case_traces_agents_in_pipeline_order(store, tmp_path):
         line["agent"] for line in map(json.loads, lines) if line["event"] == "agent_attempt"
     ]
 
-    assert agents == ["intake", "enrichment", "risk_scoring"]
+    assert agents == ["intake", "enrichment", "risk_scoring", "recommendation"]
 
 
 def test_run_case_writes_case_summary_last(store, tmp_path):
