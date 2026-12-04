@@ -136,7 +136,9 @@ def run_case(
     if case["recommendation"] is None:
         # The recommendation agent itself failed, so the orchestrator refers (DESIGN.md 7.3).
         case["recommendation"] = RecommendationOutput(
-            decision="refer", reasons=["recommendation agent failed"], guardrail_applied=None
+            decision="refer",
+            reasons=["recommendation agent failed"],
+            guardrail_applied="recommendation_failed",
         ).model_dump()
     # complete for approve or deny, referred for refer (DESIGN.md 8).
     decision = case["recommendation"]["decision"]
