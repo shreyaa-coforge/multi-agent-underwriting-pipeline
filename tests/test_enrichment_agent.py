@@ -1,3 +1,5 @@
+import copy
+
 import pytest
 
 from tests.conftest import FakeLLM
@@ -142,3 +144,12 @@ def test_enrichment_agent_malformed_json_raises_invalid_llm_output_error():
 
     with pytest.raises(InvalidLLMOutputError):
         enrichment_agent(INTAKE, llm=llm, sources=SOURCES)
+
+
+# ---------- inputs ----------
+def test_enrichment_agent_does_not_mutate_intake():
+    intake = copy.deepcopy(INTAKE)
+
+    enrichment_agent(intake, llm=FakeLLM([SUMMARY_JSON]), sources=SOURCES)
+
+    assert intake == INTAKE
