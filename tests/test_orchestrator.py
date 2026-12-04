@@ -169,6 +169,34 @@ def test_run_case_backoff_waits_are_half_then_one_second(store, recorded_sleeps)
     assert recorded_sleeps == [0.5, 1.0]
 
 
+def test_run_case_each_risk_attempt_is_traced(store, recorded_sleeps, tmp_path):
+    # Two risk timeouts then success: every attempt, failed or not, gets a trace line.
+    llm = FakeLLM(
+        [
+            VALID_INTAKE_JSON,
+            SUMMARY_JSON,
+            LLMTimeoutError(),
+            LLMTimeoutError(),
+            VALID_RISK_JSON,
+            VALID_RECOMMENDATION_JSON,
+        ]
+    )
+    tracer = Tracer(tmp_path / "traces")
+
+    case = run_case(
+        RAW_APP, llm=llm, store=store, sources=SOURCES, tracer=tracer,
+        sleep=recorded_sleeps.append,
+    )
+
+    lines = (tmp_path / "traces" / f"{case['case_id']}.jsonl").read_text().splitlines()
+    attempts = [
+        line["attempt"]
+        for line in map(json.loads, lines)
+        if line["event"] == "agent_attempt" and line["agent"] == "risk_scoring"
+    ]
+    assert attempts == [1, 2, 3]
+
+
 def test_run_case_intake_with_missing_fields_skips_enrichment(store):
     # One response only: an enrichment call would make FakeLLM raise.
     llm = FakeLLM([MISSING_YEAR_INTAKE_JSON])
