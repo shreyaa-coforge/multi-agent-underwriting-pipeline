@@ -42,6 +42,18 @@ SUMMARY_JSON = '{"summary": "Low-risk newer home."}'
 GAP_SOURCES = ["credit_bureau", "claims_history", "property_records", "hazard_data"]
 
 
+# INTAKE says no claims, but the claims history has two: enrichment must flag the mismatch.
+SOURCES_WITH_UNREPORTED_CLAIMS = {
+    **SOURCES,
+    "claims_history": {
+        "CUST-1001": [
+            {"year": 2019, "type": "wind", "payout": 4200.0},
+            {"year": 2021, "type": "water", "payout": 15000.0},
+        ]
+    },
+}
+
+
 def _sources_without_applicant(source: str) -> dict:
     """A copy of SOURCES with CUST-1001 removed from one source only."""
     return {
@@ -78,3 +90,12 @@ def test_enrichment_agent_no_inspection_report_is_not_a_data_gap():
     result = enrichment_agent(INTAKE, llm=FakeLLM([SUMMARY_JSON]), sources=SOURCES)
 
     assert "inspection_reports" not in result["data_gaps"]
+
+
+# ---------- discrepancies ----------
+def test_enrichment_agent_unreported_claim_appears_in_discrepancies():
+    result = enrichment_agent(
+        INTAKE, llm=FakeLLM([SUMMARY_JSON]), sources=SOURCES_WITH_UNREPORTED_CLAIMS
+    )
+
+    assert [d["field"] for d in result["discrepancies"]] == ["self_reported_claims"]
