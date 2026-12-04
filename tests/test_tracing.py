@@ -57,6 +57,22 @@ def test_tracer_writes_one_line_per_run(tmp_path):
     assert len((tmp_path / "APP-001.jsonl").read_text().splitlines()) == 1
 
 
+def test_tracer_returns_agent_output_unchanged(tmp_path):
+    tracer = Tracer(tmp_path)
+
+    result = tracer.run(
+        case_id="APP-001",
+        step=1,
+        agent="intake",
+        attempt=1,
+        inputs={"x": 1},
+        llm=FakeLLM([]),
+        call=lambda llm: {"value": 42},
+    )
+
+    assert result == {"value": 42}
+
+
 # ---------- trace line fields ----------
 @pytest.mark.parametrize("field", TRACE_FIELDS, ids=TRACE_FIELDS)
 def test_tracer_line_has_required_field(tmp_path, field):
