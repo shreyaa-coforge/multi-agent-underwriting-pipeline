@@ -91,3 +91,10 @@ def test_risk_scoring_agent_score_above_one_raises_invalid_llm_output_error():
 
     with pytest.raises(InvalidLLMOutputError):
         risk_scoring_agent(INTAKE, ENRICHMENT, llm=llm)
+
+
+def test_risk_scoring_agent_malformed_json_raises_invalid_llm_output_error():
+    llm = FakeLLM(["not json"])
+
+    with pytest.raises(InvalidLLMOutputError):
+        risk_scoring_agent(INTAKE, ENRICHMENT, llm=llm)
