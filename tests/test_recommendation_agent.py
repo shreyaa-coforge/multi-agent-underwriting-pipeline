@@ -54,3 +54,10 @@ def test_recommendation_agent_missing_fields_returns_refer():
 
     decision = {key: result[key] for key in ("decision", "guardrail_applied")}
     assert decision == {"decision": "refer", "guardrail_applied": "G2"}
+
+
+def test_recommendation_agent_intake_none_returns_refer():
+    # Intake failed, so there is no intake section (DESIGN.md 7.3); G2 still applies.
+    result = recommendation_agent(None, RISK, llm=_exploding_llm)
+
+    assert result["decision"] == "refer"
