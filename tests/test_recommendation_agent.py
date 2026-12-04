@@ -1,5 +1,8 @@
+import pytest
+
 from tests.conftest import FakeLLM
 from underwriting.agents.recommendation import recommendation_agent
+from underwriting.llm.base import InvalidLLMOutputError
 
 # Synthetic intake output for a complete, supported application (DESIGN.md 5.1).
 INTAKE = {
@@ -89,3 +92,12 @@ def test_recommendation_agent_high_risk_approve_becomes_refer():
 
     decision = {key: result[key] for key in ("decision", "guardrail_applied")}
     assert decision == {"decision": "refer", "guardrail_applied": "G3"}
+
+
+# ---------- invalid LLM output ----------
+def test_recommendation_agent_unknown_decision_raises_invalid_llm_output_error():
+    # Decision must be approve, deny, or refer (DESIGN.md 5.4).
+    llm = FakeLLM(['{"decision": "maybe", "reasons": []}'])
+
+    with pytest.raises(InvalidLLMOutputError):
+        recommendation_agent(INTAKE, RISK, llm=llm)
