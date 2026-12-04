@@ -6,6 +6,7 @@ from typing import Any
 
 from underwriting.agents.enrichment import enrichment_agent
 from underwriting.agents.intake import intake_agent
+from underwriting.agents.recommendation import recommendation_agent
 from underwriting.agents.risk_scoring import risk_scoring_agent
 from underwriting.llm.base import LLMClient
 from underwriting.store import CaseStore
@@ -43,24 +44,32 @@ def run_case(
         lambda client: intake_agent(intake_inputs["raw_application"], client),
     )
     store.save(case)
-    # Missing fields mean G2 will refer the case, so enrichment is skipped (DESIGN.md 7.3).
-    if case["intake"]["missing_fields"]:
-        return case
-    # Enrichment sees only the intake section, plus the mock sources (DESIGN.md 4).
-    enrichment_inputs = {"intake": case["intake"]}
-    case["enrichment"] = _run_agent(
-        tracer, case["case_id"], 2, "enrichment", enrichment_inputs, llm,
-        lambda client: enrichment_agent(enrichment_inputs["intake"], client, sources),
-    )
-    store.save(case)
-    if case["enrichment"] is None:
-        return case
-    # Risk scoring sees only the intake and enrichment sections (DESIGN.md 4).
-    risk_inputs = {"intake": case["intake"], "enrichment": case["enrichment"]}
-    case["risk"] = _run_agent(
-        tracer, case["case_id"], 3, "risk_scoring", risk_inputs, llm,
-        lambda client: risk_scoring_agent(
-            risk_inputs["intake"], risk_inputs["enrichment"], client
+    # Missing fields mean G2 will refer the case, so enrichment and risk scoring are skipped
+    # (DESIGN.md 7.3). Recommendation still runs below.
+    if not case["intake"]["missing_fields"]:
+        # Enrichment sees only the intake section, plus the mock sources (DESIGN.md 4).
+        enrichment_inputs = {"intake": case["intake"]}
+        case["enrichment"] = _run_agent(
+            tracer, case["case_id"], 2, "enrichment", enrichment_inputs, llm,
+            lambda client: enrichment_agent(enrichment_inputs["intake"], client, sources),
+        )
+        store.save(case)
+    if case["enrichment"] is not None:
+        # Risk scoring sees only the intake and enrichment sections (DESIGN.md 4).
+        risk_inputs = {"intake": case["intake"], "enrichment": case["enrichment"]}
+        case["risk"] = _run_agent(
+            tracer, case["case_id"], 3, "risk_scoring", risk_inputs, llm,
+            lambda client: risk_scoring_agent(
+                risk_inputs["intake"], risk_inputs["enrichment"], client
+            ),
+        )
+        store.save(case)
+    # Recommendation always runs; its guardrails handle a missing intake or risk (DESIGN.md 5.4).
+    recommendation_inputs = {"intake": case["intake"], "risk": case["risk"]}
+    case["recommendation"] = _run_agent(
+        tracer, case["case_id"], 4, "recommendation", recommendation_inputs, llm,
+        lambda client: recommendation_agent(
+            recommendation_inputs["intake"], recommendation_inputs["risk"], client
         ),
     )
     store.save(case)
