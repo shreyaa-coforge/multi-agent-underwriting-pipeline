@@ -69,3 +69,13 @@ def test_openai_adapter_returns_output_text():
     response = adapter.complete("sys", "usr")
 
     assert response.text == "hello"
+
+
+def test_openai_adapter_sends_system_prompt_as_instructions():
+    # The Responses API takes the system prompt as instructions (DESIGN.md 6.2).
+    client = _FakeOpenAIClient()
+    adapter = OpenAIAdapter(client, model="gpt-test")
+
+    adapter.complete("be careful", "hi")
+
+    assert client.calls[0]["instructions"] == "be careful"
