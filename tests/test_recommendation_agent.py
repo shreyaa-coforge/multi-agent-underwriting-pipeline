@@ -61,3 +61,11 @@ def test_recommendation_agent_intake_none_returns_refer():
     result = recommendation_agent(None, RISK, llm=_exploding_llm)
 
     assert result["decision"] == "refer"
+
+
+def test_recommendation_agent_missing_risk_returns_refer():
+    # Risk scoring failed, so there is no risk section; G1 refers without an LLM call.
+    result = recommendation_agent(INTAKE, None, llm=_exploding_llm)
+
+    decision = {key: result[key] for key in ("decision", "guardrail_applied")}
+    assert decision == {"decision": "refer", "guardrail_applied": "G1"}
