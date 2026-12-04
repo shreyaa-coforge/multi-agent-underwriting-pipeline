@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from tests.conftest import FakeLLM
@@ -39,9 +41,29 @@ VALID_RISK_JSON = (
     '"rationale": "Newer masonry home, clean history."}'
 )
 
+# Score -> level at and around the DESIGN.md 5.3 boundaries (below 0.4 low, 0.4 to 0.7
+# medium, above 0.7 high).
+LEVEL_CASES = [(0.39, "low"), (0.4, "medium"), (0.7, "medium"), (0.71, "high")]
+LEVEL_IDS = ["0.39-low", "0.4-medium", "0.7-medium", "0.71-high"]
+
+
+def _risk_json_with_score(score: float) -> str:
+    """VALID_RISK_JSON with risk_score replaced."""
+    return json.dumps({**json.loads(VALID_RISK_JSON), "risk_score": score})
+
 
 # ---------- happy path ----------
 def test_risk_scoring_agent_returns_llm_risk_score():
     result = risk_scoring_agent(INTAKE, ENRICHMENT, llm=FakeLLM([VALID_RISK_JSON]))
 
     assert result["risk_score"] == pytest.approx(0.2)
+
+
+# ---------- risk level ----------
+@pytest.mark.parametrize(("score", "level"), LEVEL_CASES, ids=LEVEL_IDS)
+def test_risk_scoring_agent_risk_level_from_score(score, level):
+    llm = FakeLLM([_risk_json_with_score(score)])
+
+    result = risk_scoring_agent(INTAKE, ENRICHMENT, llm=llm)
+
+    assert result["risk_level"] == level
