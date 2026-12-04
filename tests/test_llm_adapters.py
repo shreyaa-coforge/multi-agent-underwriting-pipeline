@@ -34,3 +34,13 @@ def test_claude_adapter_records_input_tokens_from_usage():
     response = adapter.complete("sys", "usr")
 
     assert response.input_tokens == 12
+
+
+def test_claude_adapter_sends_system_prompt_as_system_parameter():
+    # Claude takes the system prompt in its own parameter, not as a message (DESIGN.md 6.1).
+    client = _FakeAnthropicClient()
+    adapter = ClaudeFoundryAdapter(client, model="opus-test")
+
+    adapter.complete("be careful", "hi")
+
+    assert client.calls[0]["system"] == "be careful"
