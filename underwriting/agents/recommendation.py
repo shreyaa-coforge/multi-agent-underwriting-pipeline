@@ -56,4 +56,11 @@ def recommendation_agent(
         output = RecommendationOutput(**{**answer, "guardrail_applied": None})
     except ValidationError as error:
         raise InvalidLLMOutputError(f"Recommendation answer failed validation: {error}") from error
+    # G3: never auto-approve a high-risk case; a human underwriter decides (DESIGN.md 5.4).
+    if risk["risk_level"] == "high" and output.decision == "approve":
+        output = RecommendationOutput(
+            decision="refer",
+            reasons=[*output.reasons, "High risk: approval needs a human underwriter"],
+            guardrail_applied="G3",
+        )
     return output.model_dump()
