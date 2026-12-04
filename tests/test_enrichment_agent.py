@@ -2,6 +2,7 @@ import pytest
 
 from tests.conftest import FakeLLM
 from underwriting.agents.enrichment import enrichment_agent
+from underwriting.llm.base import InvalidLLMOutputError
 
 # Synthetic intake output for a complete, supported application (DESIGN.md 5.1).
 INTAKE = {
@@ -133,3 +134,11 @@ def test_enrichment_agent_year_built_four_years_off_is_not_a_discrepancy():
     )
 
     assert result["discrepancies"] == []
+
+
+# ---------- invalid LLM output ----------
+def test_enrichment_agent_malformed_json_raises_invalid_llm_output_error():
+    llm = FakeLLM(["not json"])
+
+    with pytest.raises(InvalidLLMOutputError):
+        enrichment_agent(INTAKE, llm=llm, sources=SOURCES)
