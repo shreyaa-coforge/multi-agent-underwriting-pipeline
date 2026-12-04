@@ -1,5 +1,6 @@
 """Orchestrator: runs the agents in a fixed order and owns the case record (DESIGN.md 3, 7)."""
 
+from datetime import UTC, datetime
 from typing import Any
 
 from underwriting.llm.base import LLMClient
@@ -12,4 +13,18 @@ def run_case(
     store: CaseStore,
     sources: dict[str, dict[str, Any]],
 ) -> dict[str, Any]:
-    raise NotImplementedError
+    now = datetime.now(UTC).isoformat()
+    # Case record shape from DESIGN.md 8; each agent's section starts empty.
+    return {
+        "case_id": raw_application["application_id"],
+        "status": "in_progress",
+        "created_at": now,
+        "updated_at": now,
+        "raw_application": raw_application,
+        "intake": None,
+        "enrichment": None,
+        "risk": None,
+        "recommendation": None,
+        "errors": [],
+        "escalation": None,
+    }
