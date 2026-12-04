@@ -35,6 +35,11 @@ def recommendation_agent(
         return RecommendationOutput(
             decision="refer", reasons=[reason], guardrail_applied="G2"
         ).model_dump()
+    # G1: no risk assessment, so refer without an LLM call. Checked after G2 (DESIGN.md 5.4).
+    if risk is None:
+        return RecommendationOutput(
+            decision="refer", reasons=["risk assessment unavailable"], guardrail_applied="G1"
+        ).model_dump()
     user = (
         f"<intake>\n{json.dumps(intake, indent=2)}\n</intake>\n"
         f"<risk>\n{json.dumps(risk, indent=2)}\n</risk>"
