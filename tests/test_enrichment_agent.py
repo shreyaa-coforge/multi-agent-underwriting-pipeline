@@ -1,3 +1,5 @@
+import pytest
+
 from tests.conftest import FakeLLM
 from underwriting.agents.enrichment import enrichment_agent
 
@@ -35,6 +37,18 @@ SOURCES = {
 
 SUMMARY_JSON = '{"summary": "Low-risk newer home."}'
 
+# Sources where a missing applicant is a data gap. Inspection reports are left out on
+# purpose: most homes have none, so a missing report is not a gap (DESIGN.md 5.2).
+GAP_SOURCES = ["credit_bureau", "claims_history", "property_records", "hazard_data"]
+
+
+def _sources_without_applicant(source: str) -> dict:
+    """A copy of SOURCES with CUST-1001 removed from one source only."""
+    return {
+        name: {key: value for key, value in records.items() if name != source or key != "CUST-1001"}
+        for name, records in SOURCES.items()
+    }
+
 
 # ---------- happy path ----------
 def test_enrichment_agent_returns_credit_band_from_credit_bureau():
@@ -47,3 +61,13 @@ def test_enrichment_agent_returns_llm_summary():
     result = enrichment_agent(INTAKE, llm=FakeLLM([SUMMARY_JSON]), sources=SOURCES)
 
     assert result["summary"] == "Low-risk newer home."
+
+
+# ---------- data gaps ----------
+@pytest.mark.parametrize("source", GAP_SOURCES, ids=GAP_SOURCES)
+def test_enrichment_agent_missing_source_entry_is_in_data_gaps(source):
+    sources = _sources_without_applicant(source)
+
+    result = enrichment_agent(INTAKE, llm=FakeLLM([SUMMARY_JSON]), sources=sources)
+
+    assert source in result["data_gaps"]
