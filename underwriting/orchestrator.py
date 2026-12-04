@@ -34,7 +34,10 @@ def run_case(
     sources: dict[str, dict[str, Any]],
     tracer: Tracer | None = None,
     sleep: Callable[[float], None] = time.sleep,
+    risk_llm: LLMClient | None = None,
 ) -> dict[str, Any]:
+    # risk_llm is used only by the risk agent, so a fault can be injected there (DESIGN.md 7.4).
+    risk_client = risk_llm if risk_llm is not None else llm
     started = time.monotonic()
     now = datetime.now(UTC).isoformat()
     # Case record shape from DESIGN.md 8; each agent's section starts empty.
@@ -53,7 +56,7 @@ def run_case(
     }
 
     def run_step(
-        step: int, agent: str, inputs: dict[str, Any], call: AgentCall
+        step: int, agent: str, inputs: dict[str, Any], call: AgentCall, client: LLMClient = llm
     ) -> dict[str, Any] | None:
         """Run one agent with retry and backoff; each attempt is traced (DESIGN.md 7.1, 9).
 
@@ -63,10 +66,10 @@ def run_case(
         for attempt in range(1, MAX_ATTEMPTS + 1):
             try:
                 if tracer is None:
-                    return call(llm)
+                    return call(client)
                 return tracer.run(
                     case_id=case["case_id"], step=step, agent=agent, attempt=attempt,
-                    inputs=inputs, llm=llm, call=call,
+                    inputs=inputs, llm=client, call=call,
                 )
             # DESIGN.md 7.1: any exception ends in retry or escalation, never a crashed run.
             except Exception as error:  # noqa: BLE001
@@ -123,6 +126,7 @@ def run_case(
             lambda client: risk_scoring_agent(
                 risk_inputs["intake"], risk_inputs["enrichment"], client
             ),
+            client=risk_client,
         )
         store.save(case)
     # Recommendation always runs; its guardrails handle a missing intake or risk (DESIGN.md 5.4).
