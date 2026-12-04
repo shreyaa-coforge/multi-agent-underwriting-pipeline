@@ -57,7 +57,8 @@ def run_case(
     ) -> dict[str, Any] | None:
         """Run one agent with retry and backoff; each attempt is traced (DESIGN.md 7.1, 9).
 
-        Returns None and records the escalation when every attempt fails (DESIGN.md 7.2).
+        Returns None and records the escalation when every attempt fails, or straight away on
+        an error that is not retryable (DESIGN.md 7.1, 7.2).
         """
         for attempt in range(1, MAX_ATTEMPTS + 1):
             try:
@@ -67,7 +68,8 @@ def run_case(
                     case_id=case["case_id"], step=step, agent=agent, attempt=attempt,
                     inputs=inputs, llm=llm, call=call,
                 )
-            except RETRYABLE_ERRORS as error:
+            # DESIGN.md 7.1: any exception ends in retry or escalation, never a crashed run.
+            except Exception as error:  # noqa: BLE001
                 message = f"{type(error).__name__}: {error}"
                 case["errors"].append(
                     {
@@ -77,11 +79,17 @@ def run_case(
                         "timestamp": datetime.now(UTC).isoformat(),
                     }
                 )
-                if attempt == MAX_ATTEMPTS:
+                retryable = isinstance(error, RETRYABLE_ERRORS)
+                if not retryable or attempt == MAX_ATTEMPTS:
                     # Nothing is guessed: the section stays None and the case escalates.
+                    why = (
+                        f"failed after {MAX_ATTEMPTS} attempts"
+                        if retryable
+                        else "hit a non-retryable error"
+                    )
                     case["escalation"] = {
                         "agent": agent,
-                        "reason": f"{agent} failed after {MAX_ATTEMPTS} attempts: {message}",
+                        "reason": f"{agent} {why}: {message}",
                         "timestamp": datetime.now(UTC).isoformat(),
                     }
                     return None
