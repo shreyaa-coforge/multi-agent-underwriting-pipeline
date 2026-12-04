@@ -1,7 +1,9 @@
 """Tracer: records every agent attempt as one JSON line per case (DESIGN.md 9)."""
 
 import json
+import time
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -37,14 +39,28 @@ class Tracer:
         call: Callable[[LLMClient], dict[str, Any]],
     ) -> dict[str, Any]:
         recorder = _RecordingLLM(llm)
+        started = time.monotonic()
         output = call(recorder)
+        duration_ms = round((time.monotonic() - started) * 1000)
+        # A step with no LLM call (a guardrail) logs 0 tokens and no model (DESIGN.md 9).
+        response = recorder.responses[-1] if recorder.responses else None
         line = {
             "case_id": case_id,
             "step": step,
             "agent": agent,
             "attempt": attempt,
+            "status": "ok",
             "input": inputs,
             "output": output,
+            "error": None,
+            "provider": response.provider if response else None,
+            "model": response.model if response else None,
+            "fallback_used": response.fallback_used if response else False,
+            "input_tokens": response.input_tokens if response else 0,
+            "output_tokens": response.output_tokens if response else 0,
+            "cost_usd": None,
+            "duration_ms": duration_ms,
+            "timestamp": datetime.now(UTC).isoformat(),
         }
         self.trace_dir.mkdir(parents=True, exist_ok=True)
         with (self.trace_dir / f"{case_id}.jsonl").open("a") as trace_file:
