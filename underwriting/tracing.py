@@ -30,8 +30,23 @@ def _total(counts: list[int | None]) -> int | None:
     return sum(counts)
 
 
+def _cost(
+    prices: dict[str, dict[str, float]] | None,
+    model: str | None,
+    input_tokens: int | None,
+    output_tokens: int | None,
+) -> float | None:
+    """Tokens times USD-per-token prices; None if the price or tokens are unknown (DESIGN.md 9)."""
+    price = (prices or {}).get(model) if model else None
+    if price is None or input_tokens is None or output_tokens is None:
+        return None
+    return input_tokens * price["input"] + output_tokens * price["output"]
+
+
 class Tracer:
-    def __init__(self, trace_dir: Path, prices: dict[str, Any] | None = None) -> None:
+    def __init__(
+        self, trace_dir: Path, prices: dict[str, dict[str, float]] | None = None
+    ) -> None:
         self.trace_dir = Path(trace_dir)
         self.prices = prices
 
@@ -51,6 +66,9 @@ class Tracer:
         def write(output: dict[str, Any] | None, error: Exception | None) -> None:
             # A step with no LLM call (a guardrail) logs 0 tokens and no model (DESIGN.md 9).
             response = recorder.responses[-1] if recorder.responses else None
+            model = response.model if response else None
+            input_tokens = _total([r.input_tokens for r in recorder.responses])
+            output_tokens = _total([r.output_tokens for r in recorder.responses])
             line = {
                 "case_id": case_id,
                 "step": step,
@@ -61,11 +79,11 @@ class Tracer:
                 "output": output,
                 "error": f"{type(error).__name__}: {error}" if error else None,
                 "provider": response.provider if response else None,
-                "model": response.model if response else None,
+                "model": model,
                 "fallback_used": response.fallback_used if response else False,
-                "input_tokens": _total([r.input_tokens for r in recorder.responses]),
-                "output_tokens": _total([r.output_tokens for r in recorder.responses]),
-                "cost_usd": None,
+                "input_tokens": input_tokens,
+                "output_tokens": output_tokens,
+                "cost_usd": _cost(self.prices, model, input_tokens, output_tokens),
                 "duration_ms": round((time.monotonic() - started) * 1000),
                 "timestamp": datetime.now(UTC).isoformat(),
             }
