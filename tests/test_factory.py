@@ -1,6 +1,9 @@
+from dataclasses import replace
+
 from underwriting.config import Settings, load_settings
 from underwriting.llm.factory import build_llm
 from underwriting.llm.fallback import FallbackLLM
+from underwriting.llm.openai_adapter import OpenAIAdapter
 
 # Dummy values only: building SDK clients makes no network call.
 FOUNDRY_SETTINGS = Settings(
@@ -12,6 +15,7 @@ FOUNDRY_SETTINGS = Settings(
     openai_model="gpt-test",
     llm_timeout_seconds=30.0,
 )
+OPENAI_SETTINGS = replace(FOUNDRY_SETTINGS, llm_provider="openai")
 
 
 # ---------- settings ----------
@@ -28,3 +32,17 @@ def test_build_llm_default_provider_builds_fallback_llm():
     llm = build_llm(FOUNDRY_SETTINGS)
 
     assert isinstance(llm, FallbackLLM)
+
+
+def test_build_llm_openai_provider_builds_openai_adapter():
+    # openai builds one OpenAIAdapter on its own: the vendor-swap demo (DESIGN.md 6.2).
+    llm = build_llm(OPENAI_SETTINGS)
+
+    assert isinstance(llm, OpenAIAdapter)
+
+
+def test_build_llm_turns_off_sdk_retries():
+    # Every retry happens in the orchestrator, so it shows in the trace (DESIGN.md 6.2).
+    llm = build_llm(FOUNDRY_SETTINGS)
+
+    assert llm.primary.client.max_retries == 0
