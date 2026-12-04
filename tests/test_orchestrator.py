@@ -3,6 +3,7 @@ import json
 import pytest
 
 from tests.conftest import FakeLLM
+from underwriting.llm.base import LLMTimeoutError
 from underwriting.mock_data import mock_sources, sample_applications
 from underwriting.orchestrator import run_case
 from underwriting.store import CaseStore
@@ -127,6 +128,27 @@ def test_run_case_referred_case_is_in_review_queue(store):
     case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
 
     assert [entry["case_id"] for entry in store.review_queue()] == [case["case_id"]]
+
+
+# ---------- retry ----------
+def test_run_case_two_risk_timeouts_then_success_completes(store, recorded_sleeps):
+    # Scenario 8: risk scoring times out twice, the third attempt succeeds (DESIGN.md 7).
+    llm = FakeLLM(
+        [
+            VALID_INTAKE_JSON,
+            SUMMARY_JSON,
+            LLMTimeoutError(),
+            LLMTimeoutError(),
+            VALID_RISK_JSON,
+            VALID_RECOMMENDATION_JSON,
+        ]
+    )
+
+    case = run_case(
+        RAW_APP, llm=llm, store=store, sources=SOURCES, sleep=recorded_sleeps.append
+    )
+
+    assert case["status"] == "complete"
 
 
 def test_run_case_intake_with_missing_fields_skips_enrichment(store):
