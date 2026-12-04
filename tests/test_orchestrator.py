@@ -238,6 +238,83 @@ def test_run_case_timeout_on_every_attempt_marks_case_referred(store, recorded_s
     assert case["status"] == "referred"
 
 
+def test_run_case_timeout_on_every_attempt_leaves_risk_none(store, recorded_sleeps):
+    # Scenario 7: risk scoring never succeeds, so its section stays empty; nothing is guessed.
+    llm = FakeLLM(
+        [
+            VALID_INTAKE_JSON,
+            SUMMARY_JSON,
+            LLMTimeoutError(),
+            LLMTimeoutError(),
+            LLMTimeoutError(),
+        ]
+    )
+
+    case = run_case(
+        RAW_APP, llm=llm, store=store, sources=SOURCES, sleep=recorded_sleeps.append
+    )
+
+    assert case["risk"] is None
+
+
+def test_run_case_timeout_on_every_attempt_refers_through_g1(store, recorded_sleeps):
+    # Scenario 7: with no risk section, the recommendation's G1 refers the case (DESIGN.md 7.3).
+    llm = FakeLLM(
+        [
+            VALID_INTAKE_JSON,
+            SUMMARY_JSON,
+            LLMTimeoutError(),
+            LLMTimeoutError(),
+            LLMTimeoutError(),
+        ]
+    )
+
+    case = run_case(
+        RAW_APP, llm=llm, store=store, sources=SOURCES, sleep=recorded_sleeps.append
+    )
+
+    decision = {key: case["recommendation"][key] for key in ("decision", "guardrail_applied")}
+    assert decision == {"decision": "refer", "guardrail_applied": "G1"}
+
+
+def test_run_case_timeout_on_every_attempt_records_escalation_agent(store, recorded_sleeps):
+    # Scenario 7: escalation names the agent whose retries ran out (DESIGN.md 7.2).
+    llm = FakeLLM(
+        [
+            VALID_INTAKE_JSON,
+            SUMMARY_JSON,
+            LLMTimeoutError(),
+            LLMTimeoutError(),
+            LLMTimeoutError(),
+        ]
+    )
+
+    case = run_case(
+        RAW_APP, llm=llm, store=store, sources=SOURCES, sleep=recorded_sleeps.append
+    )
+
+    assert case["escalation"]["agent"] == "risk_scoring"
+
+
+def test_run_case_timeout_on_every_attempt_adds_case_to_review_queue(store, recorded_sleeps):
+    # Scenario 7: an escalated case goes to a human underwriter (DESIGN.md 7.2).
+    llm = FakeLLM(
+        [
+            VALID_INTAKE_JSON,
+            SUMMARY_JSON,
+            LLMTimeoutError(),
+            LLMTimeoutError(),
+            LLMTimeoutError(),
+        ]
+    )
+
+    case = run_case(
+        RAW_APP, llm=llm, store=store, sources=SOURCES, sleep=recorded_sleeps.append
+    )
+
+    assert [entry["case_id"] for entry in store.review_queue()] == [case["case_id"]]
+
+
 def test_run_case_intake_with_missing_fields_skips_enrichment(store):
     # One response only: an enrichment call would make FakeLLM raise.
     llm = FakeLLM([MISSING_YEAR_INTAKE_JSON])
