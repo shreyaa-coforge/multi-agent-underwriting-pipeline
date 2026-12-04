@@ -1,5 +1,43 @@
+import json
+
+import pytest
+
 from tests.conftest import FakeLLM
 from underwriting.tracing import Tracer
+
+# Every key a trace line must have (DESIGN.md 9).
+TRACE_FIELDS = [
+    "case_id",
+    "step",
+    "agent",
+    "attempt",
+    "status",
+    "input",
+    "output",
+    "error",
+    "provider",
+    "model",
+    "fallback_used",
+    "input_tokens",
+    "output_tokens",
+    "cost_usd",
+    "duration_ms",
+    "timestamp",
+]
+
+
+def _first_trace_line(tmp_path) -> dict:
+    """Run one traced intake attempt for APP-001 and return the line it wrote."""
+    Tracer(tmp_path).run(
+        case_id="APP-001",
+        step=1,
+        agent="intake",
+        attempt=1,
+        inputs={"x": 1},
+        llm=FakeLLM(["hi"]),
+        call=lambda llm: {"text": llm.complete("s", "u").text},
+    )
+    return json.loads((tmp_path / "APP-001.jsonl").read_text().splitlines()[0])
 
 
 # ---------- trace file ----------
@@ -17,3 +55,11 @@ def test_tracer_writes_one_line_per_run(tmp_path):
     )
 
     assert len((tmp_path / "APP-001.jsonl").read_text().splitlines()) == 1
+
+
+# ---------- trace line fields ----------
+@pytest.mark.parametrize("field", TRACE_FIELDS, ids=TRACE_FIELDS)
+def test_tracer_line_has_required_field(tmp_path, field):
+    line = _first_trace_line(tmp_path)
+
+    assert field in line
