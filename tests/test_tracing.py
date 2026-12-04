@@ -3,7 +3,7 @@ import json
 import pytest
 
 from tests.conftest import FakeLLM
-from underwriting.llm.base import LLMResponse
+from underwriting.llm.base import LLMResponse, LLMTimeoutError
 from underwriting.tracing import Tracer
 
 # Every key a trace line must have (DESIGN.md 9).
@@ -132,3 +132,23 @@ def test_tracer_step_without_llm_call_logs_zero_tokens(tmp_path):
     line = json.loads((tmp_path / "APP-001.jsonl").read_text().splitlines()[0])
 
     assert (line["input_tokens"], line["output_tokens"], line["model"]) == (0, 0, None)
+
+
+# ---------- failed attempts ----------
+def test_tracer_failed_attempt_logs_error_status(tmp_path):
+    tracer = Tracer(tmp_path)
+
+    with pytest.raises(LLMTimeoutError):
+        tracer.run(
+            case_id="APP-001",
+            step=1,
+            agent="intake",
+            attempt=1,
+            inputs={"x": 1},
+            llm=FakeLLM([LLMTimeoutError()]),
+            call=lambda llm: llm.complete("s", "u"),
+        )
+
+    line = json.loads((tmp_path / "APP-001.jsonl").read_text().splitlines()[0])
+
+    assert line["status"] == "error"
