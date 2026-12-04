@@ -4,6 +4,7 @@ import pytest
 
 from tests.conftest import FakeLLM
 from underwriting.agents.risk_scoring import risk_scoring_agent
+from underwriting.llm.base import InvalidLLMOutputError
 
 # Synthetic intake output for a complete, supported application (DESIGN.md 5.1).
 INTAKE = {
@@ -81,3 +82,12 @@ def test_risk_scoring_agent_ignores_risk_level_from_llm():
     result = risk_scoring_agent(INTAKE, ENRICHMENT, llm=llm)
 
     assert result["risk_level"] == "high"
+
+
+# ---------- invalid LLM output ----------
+def test_risk_scoring_agent_score_above_one_raises_invalid_llm_output_error():
+    # risk_score must be 0 to 1 (DESIGN.md 5.3).
+    llm = FakeLLM([_risk_json_with_score(1.4)])
+
+    with pytest.raises(InvalidLLMOutputError):
+        risk_scoring_agent(INTAKE, ENRICHMENT, llm=llm)
