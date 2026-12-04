@@ -345,6 +345,35 @@ def test_run_case_recommendation_failure_orchestrator_writes_refer(store, record
     assert decision == {"decision": "refer", "guardrail_applied": "recommendation_failed"}
 
 
+# ---------- context bleed ----------
+def test_run_case_second_case_has_no_errors_from_first(store, recorded_sleeps, tmp_path):
+    # Case A escalates with 3 errors; case B, run next with the same store, tracer, and
+    # sleep, must start clean (DESIGN.md 3: a new case record per application).
+    tracer = Tracer(tmp_path / "traces")
+    llm_a = FakeLLM(
+        [
+            VALID_INTAKE_JSON,
+            SUMMARY_JSON,
+            LLMTimeoutError(),
+            LLMTimeoutError(),
+            LLMTimeoutError(),
+        ]
+    )
+    run_case(
+        RAW_APP, llm=llm_a, store=store, sources=SOURCES, tracer=tracer,
+        sleep=recorded_sleeps.append,
+    )
+    app_b = {**RAW_APP, "application_id": "APP-BLEED"}
+    llm_b = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON, VALID_RECOMMENDATION_JSON])
+
+    case_b = run_case(
+        app_b, llm=llm_b, store=store, sources=SOURCES, tracer=tracer,
+        sleep=recorded_sleeps.append,
+    )
+
+    assert case_b["errors"] == []
+
+
 # ---------- risk_llm ----------
 def test_run_case_risk_llm_is_used_for_risk_scoring(store):
     # Only the risk agent uses risk_llm; the others use llm (DESIGN.md 7.4).
