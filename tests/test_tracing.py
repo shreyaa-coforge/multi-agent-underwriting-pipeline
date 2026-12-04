@@ -79,3 +79,10 @@ def test_tracer_line_has_required_field(tmp_path, field):
     line = _first_trace_line(tmp_path)
 
     assert field in line
+
+
+def test_tracer_records_input_tokens_from_llm_response(tmp_path):
+    # FakeLLM reports input_tokens=10 on every response.
+    line = _first_trace_line(tmp_path)
+
+    assert line["input_tokens"] == 10
