@@ -1,5 +1,6 @@
 """Orchestrator: runs the agents in a fixed order and owns the case record (DESIGN.md 3, 7)."""
 
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
@@ -20,6 +21,7 @@ def run_case(
     sources: dict[str, dict[str, Any]],
     tracer: Tracer | None = None,
 ) -> dict[str, Any]:
+    started = time.monotonic()
     now = datetime.now(UTC).isoformat()
     # Case record shape from DESIGN.md 8; each agent's section starts empty.
     case = {
@@ -80,6 +82,14 @@ def run_case(
     if decision == "refer":
         reasons = case["recommendation"]["reasons"]
         store.add_to_review_queue(case["case_id"], reasons[0] if reasons else "refer")
+    # One closing trace line with the case's totals (DESIGN.md 9).
+    if tracer is not None:
+        tracer.summary(
+            case_id=case["case_id"],
+            status=case["status"],
+            decision=decision,
+            duration_ms=round((time.monotonic() - started) * 1000),
+        )
     return case
 
 
