@@ -4,7 +4,7 @@ import pytest
 
 from tests.conftest import FakeLLM
 from underwriting.agents.risk_scoring import risk_scoring_agent
-from underwriting.llm.base import InvalidLLMOutputError
+from underwriting.llm.base import InvalidLLMOutputError, LLMTimeoutError
 
 # Synthetic intake output for a complete, supported application (DESIGN.md 5.1).
 INTAKE = {
@@ -97,4 +97,13 @@ def test_risk_scoring_agent_malformed_json_raises_invalid_llm_output_error():
     llm = FakeLLM(["not json"])
 
     with pytest.raises(InvalidLLMOutputError):
+        risk_scoring_agent(INTAKE, ENRICHMENT, llm=llm)
+
+
+# ---------- LLM errors ----------
+def test_risk_scoring_agent_timeout_propagates():
+    # The agent must not catch or retry a timeout; retry is the orchestrator's job (DESIGN.md 7).
+    llm = FakeLLM([LLMTimeoutError()])
+
+    with pytest.raises(LLMTimeoutError):
         risk_scoring_agent(INTAKE, ENRICHMENT, llm=llm)
