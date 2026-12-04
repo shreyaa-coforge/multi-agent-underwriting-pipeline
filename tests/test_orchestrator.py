@@ -3,7 +3,7 @@ import json
 import pytest
 
 from tests.conftest import FakeLLM
-from underwriting.llm.base import LLMTimeoutError
+from underwriting.llm.base import LLMConfigError, LLMTimeoutError
 from underwriting.mock_data import mock_sources, sample_applications
 from underwriting.orchestrator import run_case
 from underwriting.store import CaseStore
@@ -217,6 +217,25 @@ def test_run_case_failed_attempts_recorded_in_errors(store, recorded_sleeps):
     assert [e["attempt"] for e in case["errors"]] == [1, 2]
 
 
+def test_run_case_invalid_intake_output_is_retried(store, recorded_sleeps):
+    # Intake's first answer is not JSON (InvalidLLMOutputError), which is retried (DESIGN.md 7.1).
+    llm = FakeLLM(
+        [
+            "not json",
+            VALID_INTAKE_JSON,
+            SUMMARY_JSON,
+            VALID_RISK_JSON,
+            VALID_RECOMMENDATION_JSON,
+        ]
+    )
+
+    case = run_case(
+        RAW_APP, llm=llm, store=store, sources=SOURCES, sleep=recorded_sleeps.append
+    )
+
+    assert case["status"] == "complete"
+
+
 # ---------- escalation ----------
 def test_run_case_timeout_on_every_attempt_marks_case_referred(store, recorded_sleeps):
     # Scenario 7: risk scoring times out on all 3 attempts. No recommendation response is
@@ -294,6 +313,15 @@ def test_run_case_timeout_on_every_attempt_records_escalation_agent(store, recor
     )
 
     assert case["escalation"]["agent"] == "risk_scoring"
+
+
+def test_run_case_config_error_is_not_retried(store, recorded_sleeps):
+    # A config error (such as a bad API key) can't be fixed by retrying (DESIGN.md 7.1).
+    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, LLMConfigError("bad key")])
+
+    run_case(RAW_APP, llm=llm, store=store, sources=SOURCES, sleep=recorded_sleeps.append)
+
+    assert recorded_sleeps == []
 
 
 def test_run_case_timeout_on_every_attempt_adds_case_to_review_queue(store, recorded_sleeps):
