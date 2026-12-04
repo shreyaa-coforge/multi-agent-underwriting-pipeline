@@ -41,3 +41,9 @@ def test_enrichment_agent_returns_credit_band_from_credit_bureau():
     result = enrichment_agent(INTAKE, llm=FakeLLM([SUMMARY_JSON]), sources=SOURCES)
 
     assert result["credit_band"] == "excellent"
+
+
+def test_enrichment_agent_returns_llm_summary():
+    result = enrichment_agent(INTAKE, llm=FakeLLM([SUMMARY_JSON]), sources=SOURCES)
+
+    assert result["summary"] == "Low-risk newer home."
