@@ -151,6 +151,24 @@ def test_run_case_two_risk_timeouts_then_success_completes(store, recorded_sleep
     assert case["status"] == "complete"
 
 
+def test_run_case_backoff_waits_are_half_then_one_second(store, recorded_sleeps):
+    # Two risk timeouts: wait 0.5 s before attempt 2 and 1.0 s before attempt 3 (DESIGN.md 7.1).
+    llm = FakeLLM(
+        [
+            VALID_INTAKE_JSON,
+            SUMMARY_JSON,
+            LLMTimeoutError(),
+            LLMTimeoutError(),
+            VALID_RISK_JSON,
+            VALID_RECOMMENDATION_JSON,
+        ]
+    )
+
+    run_case(RAW_APP, llm=llm, store=store, sources=SOURCES, sleep=recorded_sleeps.append)
+
+    assert recorded_sleeps == [0.5, 1.0]
+
+
 def test_run_case_intake_with_missing_fields_skips_enrichment(store):
     # One response only: an enrichment call would make FakeLLM raise.
     llm = FakeLLM([MISSING_YEAR_INTAKE_JSON])
