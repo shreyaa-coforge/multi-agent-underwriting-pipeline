@@ -51,7 +51,7 @@ def store(tmp_path):
 
 # ---------- case record ----------
 def test_run_case_uses_application_id_as_case_id(store):
-    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON])
+    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON])
 
     case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
 
@@ -59,7 +59,7 @@ def test_run_case_uses_application_id_as_case_id(store):
 
 
 def test_run_case_keeps_raw_application_unchanged_in_case(store):
-    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON])
+    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON])
 
     case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
 
@@ -68,7 +68,7 @@ def test_run_case_keeps_raw_application_unchanged_in_case(store):
 
 # ---------- agent sections ----------
 def test_run_case_writes_intake_section(store):
-    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON])
+    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON])
 
     case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
 
@@ -76,7 +76,7 @@ def test_run_case_writes_intake_section(store):
 
 
 def test_run_case_writes_enrichment_section(store):
-    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON])
+    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON])
 
     case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
 
@@ -102,7 +102,7 @@ def test_run_case_intake_with_missing_fields_skips_enrichment(store):
 
 # ---------- saving ----------
 def test_run_case_saved_case_matches_returned_case(store):
-    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON])
+    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON])
 
     case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
 
@@ -111,7 +111,7 @@ def test_run_case_saved_case_matches_returned_case(store):
 
 # ---------- tracing ----------
 def test_run_case_traces_intake_then_enrichment(store, tmp_path):
-    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON])
+    llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON])
     tracer = Tracer(tmp_path / "traces")
 
     case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES, tracer=tracer)
