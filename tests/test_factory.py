@@ -1,5 +1,7 @@
 from dataclasses import replace
 
+import pytest
+
 from underwriting.config import Settings, load_settings
 from underwriting.llm.factory import build_llm
 from underwriting.llm.fallback import FallbackLLM
@@ -46,3 +48,31 @@ def test_build_llm_turns_off_sdk_retries():
     llm = build_llm(FOUNDRY_SETTINGS)
 
     assert llm.primary.client.max_retries == 0
+
+
+# ---------- real models (slow, paid) ----------
+# load_settings() reads .env, so the skip checks happen inside the test, after it has loaded.
+@pytest.mark.slow
+@pytest.mark.eval
+def test_real_claude_adapter_answers():
+    settings = load_settings()
+    if not settings.azure_foundry_api_key:
+        pytest.skip("AZURE_FOUNDRY_API_KEY is not set")
+    llm = build_llm(replace(settings, llm_provider="anthropic_foundry")).primary
+
+    response = llm.complete("Reply with JSON only.", '{"ping": true}')
+
+    assert response.text
+
+
+@pytest.mark.slow
+@pytest.mark.eval
+def test_real_openai_adapter_answers():
+    settings = load_settings()
+    if not settings.openai_api_key:
+        pytest.skip("OPENAI_API_KEY is not set")
+    llm = build_llm(replace(settings, llm_provider="openai"))
+
+    response = llm.complete("Reply with JSON only.", '{"ping": true}')
+
+    assert response.text
