@@ -41,3 +41,7 @@ def _sum_known(attempts: list[dict[str, Any]], key: str) -> float | None:
             continue
         total += value
     return total
+
+
+def within_real_time_target(duration_ms: int) -> bool:
+    raise NotImplementedError
