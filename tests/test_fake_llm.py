@@ -1,6 +1,6 @@
 import pytest
 
-from tests.conftest import FakeLLM
+from tests.conftest import FakeLLM, FakeLLMExhausted
 from underwriting.llm.base import LLMTimeoutError
 
 
@@ -23,7 +23,7 @@ def test_fake_llm_records_system_and_user_of_each_call():
     assert fake.calls == [("sys", "usr")]
 
 
-def test_fake_llm_with_empty_queue_raises_assertion_error():
+def test_fake_llm_with_empty_queue_raises_fake_llm_exhausted():
     # A test that queues too few responses should fail loudly, not with an IndexError.
-    with pytest.raises(AssertionError):
+    with pytest.raises(FakeLLMExhausted):
         FakeLLM([]).complete("system", "user")
