@@ -2,6 +2,9 @@
 
 from typing import Any
 
+# Real-time use needs under 10 seconds per case (DESIGN.md section 10).
+REAL_TIME_TARGET_MS = 10_000
+
 
 def summarize_case(lines: list[dict[str, Any]]) -> dict[str, Any]:
     """Totals for one case from its trace lines (DESIGN.md 9, 10).
@@ -44,4 +47,5 @@ def _sum_known(attempts: list[dict[str, Any]], key: str) -> float | None:
 
 
 def within_real_time_target(duration_ms: int) -> bool:
-    raise NotImplementedError
+    """True when one case finishes in under the real-time target (DESIGN.md 10)."""
+    return duration_ms < REAL_TIME_TARGET_MS
