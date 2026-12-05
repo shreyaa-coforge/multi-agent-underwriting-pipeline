@@ -49,8 +49,10 @@ LEVEL_CASES = [(0.39, "low"), (0.4, "medium"), (0.7, "medium"), (0.71, "high")]
 LEVEL_IDS = ["0.39-low", "0.4-medium", "0.7-medium", "0.71-high"]
 
 
-# Claims history was not found for the applicant, so it is a data gap (DESIGN.md 5.2).
-ENRICHMENT_WITH_CLAIMS_GAP = {**ENRICHMENT, "data_gaps": ["claims_history"]}
+# A data gap (DESIGN.md 5.2) with a name that appears nowhere else in the inputs, so the
+# test fails if data_gaps is not sent ("claims_history" is also a field name).
+SENTINEL_GAP = "SENTINEL_GAP_SOURCE"
+ENRICHMENT_WITH_SENTINEL_GAP = {**ENRICHMENT, "data_gaps": [SENTINEL_GAP]}
 
 # The LLM sends a level that contradicts its own score; code must set the level from the score.
 HIGH_SCORE_LOW_LEVEL_JSON = json.dumps(
@@ -74,10 +76,10 @@ def test_risk_scoring_agent_returns_llm_risk_score():
 def test_risk_scoring_agent_sends_data_gaps_to_llm():
     llm = FakeLLM([VALID_RISK_JSON])
 
-    risk_scoring_agent(INTAKE, ENRICHMENT_WITH_CLAIMS_GAP, llm=llm)
+    risk_scoring_agent(INTAKE, ENRICHMENT_WITH_SENTINEL_GAP, llm=llm)
 
     _system, user = llm.calls[0]
-    assert "claims_history" in user
+    assert SENTINEL_GAP in user
 
 
 # ---------- inputs ----------

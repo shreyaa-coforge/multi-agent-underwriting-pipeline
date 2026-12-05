@@ -258,7 +258,8 @@ When an agent's retries run out, or it hits a non-retryable error:
 2. That agent's section is set to `null`. Nothing is guessed.
 3. `escalation` records the agent, reason, and time.
 4. The decision becomes `refer`, `status` becomes `referred`, and the case is added to
-   `data/review_queue.json`.
+   `review_queue.json` in the case store's folder (`data/runs/cases/review_queue.json`
+   in a run).
 5. The run moves on to the next application.
 
 ### 7.3 Every case still ends with a decision
@@ -268,7 +269,7 @@ When an agent's retries run out, or it hits a non-retryable error:
 | Intake | Enrichment, risk scoring | Recommendation: G2 (no LLM call) |
 | Enrichment | Risk scoring | Recommendation: G1 (no LLM call) |
 | Risk scoring | none | Recommendation: G1 (no LLM call) |
-| Recommendation | none | Orchestrator writes `refer` with reason "recommendation agent failed" |
+| Recommendation | none | Orchestrator writes `refer` with reason "recommendation agent failed" and `guardrail_applied` "recommendation_failed" |
 
 If intake succeeds but has `missing_fields`, enrichment and risk scoring are skipped to save
 LLM calls, and G2 refers the case. That is not a failure, so there is no `escalation`.
@@ -290,7 +291,7 @@ Tests use `FakeLLM` for the same behaviours.
 {
   "case_id": "APP-001",
   "status": "complete",
-  "created_at": "...", "updated_at": "...",
+  "created_at": "...",
   "raw_application": {"application_id": "APP-001", "applicant_id": "CUST-1001",
                       "text": "Daniel Okafor. Homeowners insurance for my single-family brick house at 18 Maple Court, built 2015. Coverage $350,000. No claims.",
                       "submitted_at": "..."},
@@ -361,7 +362,7 @@ lookups are independent and could run in parallel if enrichment turns out to be 
 - Slowest step: risk scoring (2.9 s average), then intake (2.4 s), recommendation (2.3 s),
   enrichment (2.0 s).
 - Average cost $0.031 per case, so about $310 per month at 10,000 applications.
-- Output tokens are about a third of the tokens but over 60% of the cost
+- Output tokens are about a quarter of the tokens but over 60% of the cost
   ($20 vs $4 per million).
 
 ### 10.2 Conclusion: batch fits; real-time does not, without changes

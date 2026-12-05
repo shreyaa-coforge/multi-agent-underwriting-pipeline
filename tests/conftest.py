@@ -10,6 +10,14 @@ import pytest
 from underwriting.llm.base import LLMResponse
 
 
+class FakeLLMExhausted(BaseException):
+    """FakeLLM ran out of queued responses.
+
+    A BaseException, so the orchestrator's `except Exception` can't turn a test with too few
+    responses into a quiet escalation: the test fails loudly instead.
+    """
+
+
 class FakeLLM:
     def __init__(self, responses: list[str]) -> None:
         self.responses = list(responses)
@@ -18,7 +26,7 @@ class FakeLLM:
     def complete(self, system: str, user: str) -> LLMResponse:
         self.calls.append((system, user))
         if not self.responses:
-            raise AssertionError("FakeLLM ran out of responses")
+            raise FakeLLMExhausted("FakeLLM ran out of responses")
         text = self.responses.pop(0)
         if isinstance(text, BaseException):
             raise text
