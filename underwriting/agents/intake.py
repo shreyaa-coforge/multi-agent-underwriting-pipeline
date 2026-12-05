@@ -19,6 +19,38 @@ REQUIRED_FIELDS = [
 ]
 SUPPORTED_COVERAGE = "homeowners"
 
+# Stating a fact in other words is not guessing: everyday words map to the allowed values
+# (DESIGN.md 5.1). Allowed values map to themselves; any other word becomes null.
+CONSTRUCTION_WORDS = {
+    "masonry": "masonry",
+    "brick": "masonry",
+    "stone": "masonry",
+    "block": "masonry",
+    "concrete block": "masonry",
+    "stucco": "masonry",
+    "frame": "frame",
+    "wood": "frame",
+    "timber": "frame",
+    "wood-frame": "frame",
+    "fire_resistive": "fire_resistive",
+    "steel": "fire_resistive",
+    "reinforced concrete": "fire_resistive",
+}
+PROPERTY_WORDS = {
+    "single_family": "single_family",
+    "house": "single_family",
+    "detached": "single_family",
+    "single-family": "single_family",
+    "condo": "condo",
+    "apartment": "condo",
+    "flat": "condo",
+    "townhouse": "townhouse",
+    "row house": "townhouse",
+    "multi_family": "multi_family",
+    "duplex": "multi_family",
+    "triplex": "multi_family",
+}
+
 SYSTEM_PROMPT = """You extract facts from a property insurance application.
 
 Return JSON only, with exactly these keys:
@@ -51,6 +83,8 @@ def intake_agent(raw_application: dict[str, Any], llm: LLMClient) -> dict[str, A
             raise InvalidLLMOutputError("Intake answer is not a JSON object")
     else:
         fields = {}  # empty application: no LLM call, every field stays null
+    fields["construction_type"] = _normalize(fields.get("construction_type"), CONSTRUCTION_WORDS)
+    fields["property_type"] = _normalize(fields.get("property_type"), PROPERTY_WORDS)
     # Both are set in code; any values the LLM returned for them are ignored.
     fields["applicant_id"] = raw_application["applicant_id"]
     fields["missing_fields"] = [name for name in REQUIRED_FIELDS if fields.get(name) is None]
@@ -62,3 +96,10 @@ def intake_agent(raw_application: dict[str, Any], llm: LLMClient) -> dict[str, A
     except ValidationError as error:
         raise InvalidLLMOutputError(f"Intake answer failed validation: {error}") from error
     return output.model_dump()
+
+
+def _normalize(value: object, words: dict[str, str]) -> str | None:
+    """Map an everyday word to its allowed value; unknown words or non-strings become null."""
+    if not isinstance(value, str):
+        return None
+    return words.get(value.strip().lower())
