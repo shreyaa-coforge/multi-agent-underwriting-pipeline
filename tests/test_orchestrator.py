@@ -1,3 +1,4 @@
+import copy
 import json
 
 import pytest
@@ -62,9 +63,10 @@ def test_run_case_uses_application_id_as_case_id(store):
 
 
 def test_run_case_keeps_raw_application_unchanged_in_case(store):
+    # A separate copy goes in, so a change made during the run can't also change RAW_APP.
     llm = FakeLLM([VALID_INTAKE_JSON, SUMMARY_JSON, VALID_RISK_JSON, VALID_RECOMMENDATION_JSON])
 
-    case = run_case(RAW_APP, llm=llm, store=store, sources=SOURCES)
+    case = run_case(copy.deepcopy(RAW_APP), llm=llm, store=store, sources=SOURCES)
 
     assert case["raw_application"] == RAW_APP
 
