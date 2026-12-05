@@ -285,6 +285,10 @@ for one chosen application:
 
 Tests use `FakeLLM` for the same behaviours.
 
+`FaultInjectingLLM` wraps the whole client, outside `FallbackLLM`, so each injected timeout is
+one failed orchestrator attempt and goes straight to retry and escalation. Model fallback
+(Opus to OpenAI) is tested separately with `FakeLLM`.
+
 ## 8. Case record
 
 ```json
