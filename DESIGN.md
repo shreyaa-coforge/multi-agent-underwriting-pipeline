@@ -291,7 +291,7 @@ Tests use `FakeLLM` for the same behaviours.
 {
   "case_id": "APP-001",
   "status": "complete",
-  "created_at": "...",
+  "created_at": "...", "updated_at": "...",
   "raw_application": {"application_id": "APP-001", "applicant_id": "CUST-1001",
                       "text": "Daniel Okafor. Homeowners insurance for my single-family brick house at 18 Maple Court, built 2015. Coverage $350,000. No claims.",
                       "submitted_at": "..."},
@@ -307,6 +307,8 @@ Tests use `FakeLLM` for the same behaviours.
   "escalation": null
 }
 ```
+
+`created_at` and `updated_at` are both set when the case is created.
 
 | Status | Meaning |
 |---|---|
@@ -395,8 +397,10 @@ claimed. Failure paths (retries, fallback, escalation) take longer; see scenario
 - **Fast tests (run in CI):** every agent on its own, the models, store, tracer, guardrails,
   adapters (with a fake SDK client), fallback, fault injector, and the orchestrator end to
   end. They use `FakeLLM`, fake sources, a temporary store, and recorded sleeps. No keys, no cost.
-- **Slow tests (local only):** `test_real_...`, marked `slow` and `eval`, call the real model
-  once per agent. Skipped when the key isn't set.
+- **Slow tests (local only):** `test_real_...`, marked `slow` and `eval`, check that each real
+  adapter (Claude on Foundry, OpenAI) answers once. Skipped when the key isn't set. The agents
+  themselves are exercised against the real model by the pipeline runs in section 10 and
+  section 7.4.
 
 ### Scenarios
 
