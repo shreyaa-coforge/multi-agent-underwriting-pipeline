@@ -106,6 +106,15 @@ def test_intake_agent_accepts_json_inside_code_fence():
     assert result["year_built"] == 2015
 
 
+def test_intake_agent_accepts_json_after_leading_text():
+    # Real Claude sometimes puts a sentence before its JSON answer.
+    with_preamble = "Here is the JSON:\n" + VALID_INTAKE_JSON
+
+    result = intake_agent(RAW_APP, llm=FakeLLM([with_preamble]))
+
+    assert result["year_built"] == 2015
+
+
 # ---------- missing fields ----------
 @pytest.mark.parametrize("field", REQUIRED_INTAKE_FIELDS, ids=REQUIRED_INTAKE_FIELDS)
 def test_intake_agent_null_required_field_is_in_missing_fields(field):
