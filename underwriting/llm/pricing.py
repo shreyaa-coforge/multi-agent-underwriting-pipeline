@@ -6,6 +6,6 @@ Keys must match CLAUDE_MODEL and OPENAI_MODEL in .env exactly.
 """
 
 PRICES: dict[str, dict[str, float]] = {
-    "claude-opus-5-5-fast": {"input": 4 / 1_000_000, "output": 20 / 1_000_000},
+    "claude-opus-5-5": {"input": 4 / 1_000_000, "output": 20 / 1_000_000},
     "gpt-6-luna": {"input": 0.10 / 1_000_000, "output": 0.50 / 1_000_000},
 }
