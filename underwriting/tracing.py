@@ -84,7 +84,12 @@ class Tracer:
                 "fallback_used": response.fallback_used if response else False,
                 "input_tokens": input_tokens,
                 "output_tokens": output_tokens,
-                "cost_usd": _cost(self.prices, model, input_tokens, output_tokens),
+                # No LLM call costs nothing (0); a real call with unknown price stays None.
+                "cost_usd": (
+                    _cost(self.prices, model, input_tokens, output_tokens)
+                    if recorder.responses
+                    else 0
+                ),
                 "duration_ms": round((time.monotonic() - started) * 1000),
                 "timestamp": datetime.now(UTC).isoformat(),
             }
