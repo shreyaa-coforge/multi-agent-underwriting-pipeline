@@ -349,6 +349,44 @@ Tests use `FakeLLM` for the same behaviours.
 The agents must run in order, since each needs the previous output. The five enrichment
 lookups are independent and could run in parallel if enrichment turns out to be slow.
 
+### 10.1 Measured results (real run, Claude Opus 5.5 on Azure Foundry, 3 cases)
+
+| Case | Decision | Duration | Real-time target (10 s) | Tokens in / out | Cost |
+|---|---|---|---|---|---|
+| APP-001 (clean masonry home) | approve | 9.1 s | met | 2,643 / 894 | $0.0285 |
+| APP-002 (old frame home, claims, flood) | deny | 11.2 s | missed | 2,981 / 1,149 | $0.0349 |
+| APP-003 (claims and roof discrepancy) | refer | 8.5 s | met | 3,042 / 867 | $0.0295 |
+
+- Average 9.6 s per case, maximum 11.2 s. Each case made 4 model calls, one per agent.
+- Slowest step: risk scoring (2.9 s average), then intake (2.4 s), recommendation (2.3 s),
+  enrichment (2.0 s).
+- Average cost $0.031 per case, so about $310 per month at 10,000 applications.
+- Output tokens are about a third of the tokens but over 60% of the cost
+  ($20 vs $4 per million).
+
+### 10.2 Conclusion: batch fits; real-time does not, without changes
+
+**Real-time is not reliable.** The average (9.6 s) is just under the 10 s target, but one of
+three cases missed it, and there is no headroom: a single retry adds at least 0.5 s of
+backoff plus another 2 to 3 s model call, and a timeout can add up to the 30 s per-call
+limit. The four agents can't run in parallel, because each needs the previous agent's output.
+
+**Overnight batch is the right fit,** with one condition: at 9.6 s per case, 10,000
+applications would take about 27 hours one after another. Cases are independent, so
+running about 4 in parallel brings that to about 7 hours, inside an overnight window
+(subject to the model's rate limits).
+
+**Cost is not the constraint.** About $0.03 per case is small next to the value of an
+underwriting decision. If cost needed to come down, shortening the rationale and reasons
+(output tokens) would have the biggest effect.
+
+**What real-time would need:** a faster, cheaper model for the light steps (enrichment only
+writes a summary; intake only extracts fields), shorter outputs, and a submit-then-notify
+flow instead of making the applicant wait on screen.
+
+**Limits of this analysis:** three cases from one run, normal path only. No percentiles are
+claimed. Failure paths (retries, fallback, escalation) take longer; see scenarios 7 and 8.
+
 ## 11. Testing
 
 - **TDD:** red, green, refactor, one behaviour at a time, following
