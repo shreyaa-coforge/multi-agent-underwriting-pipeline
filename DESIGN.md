@@ -96,6 +96,14 @@ Agents never touch the store and never change their inputs.
 - **Before the LLM:** if the text is empty, skip the LLM and return every field as `null`.
 - **LLM:** extracts the fields below as JSON. The prompt says: if a value is not stated or is
   ambiguous, return `null`; never guess. ("350k" becomes 350000; "built in the 90s" stays `null`.)
+- **Normalization:** stating a fact in other words is not guessing. Code maps common words to
+  the allowed values:
+  - `construction_type`: brick, stone, block, concrete block, stucco -> `masonry`; wood,
+    timber, wood-frame -> `frame`; steel, reinforced concrete -> `fire_resistive`.
+  - `property_type`: house, detached, single-family -> `single_family`; apartment, flat,
+    condo -> `condo`; townhouse, row house -> `townhouse`; duplex, triplex -> `multi_family`.
+  - A roof described as new or brand new has `roof_age_years` 0.
+  - Vague values ("built in the 90s", "older roof") stay `null`.
 - **After the LLM, in code:** `missing_fields` lists every required field that is `null`. If
   `coverage_type` is anything other than `homeowners`, it is also added to `missing_fields`
   as unsupported.
@@ -132,6 +140,9 @@ Agents never touch the store and never change their inputs.
 - **LLM:** returns `risk_score` (0 to 1), `risk_factors`, `mitigating_factors`, `rationale`.
   The prompt tells it to weigh claims, roof age, construction, hazards, credit, unrepaired
   damage, data gaps, and discrepancies.
+- **Score anchors in the prompt:** about 0.1 to 0.3 for a newer masonry home with no claims,
+  good credit and no hazards; 0.4 to 0.7 for mixed signals; 0.75 and up for several serious
+  factors.
 - **After the LLM, in code:** `risk_level` from the score:
 
 | Score | Level |
@@ -155,6 +166,10 @@ Agents never touch the store and never change their inputs.
 | G3 | `risk_level` is `high` and the LLM says `approve` | changed to `refer` | Yes |
 
 - **LLM:** recommends `approve`, `deny`, or `refer`, with reasons.
+- **Decision policy in the prompt:** `approve` for low risk with no discrepancies; `deny` for
+  high risk backed by clear facts; `refer` for medium risk, any discrepancy, important data
+  gaps, or real uncertainty. Null optional fields (`occupancy`, `square_feet`) are never a
+  reason to refer; only `missing_fields` matters, and G2 handles it.
 - **Output model:** `RecommendationOutput`: `decision`, `reasons`, `guardrail_applied`
 
 ## 6. LLM layer: adapter pattern and fallback

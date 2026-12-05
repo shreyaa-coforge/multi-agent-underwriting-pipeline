@@ -73,6 +73,31 @@ _exploding_llm = _ExplodingLLM()
 # Applicant asks for auto insurance, which this pipeline doesn't support (DESIGN.md 5.1).
 AUTO_COVERAGE_INTAKE_JSON = json.dumps({**json.loads(VALID_INTAKE_JSON), "coverage_type": "auto"})
 
+# Everyday words the LLM may copy from the application, and the allowed value each maps to
+# (DESIGN.md 5.1 normalization).
+CONSTRUCTION_WORDS = [
+    ("brick", "masonry"),
+    ("stone", "masonry"),
+    ("Wood", "frame"),
+    ("timber", "frame"),
+    ("steel", "fire_resistive"),
+]
+CONSTRUCTION_IDS = [word for word, _ in CONSTRUCTION_WORDS]
+
+PROPERTY_WORDS = [
+    ("house", "single_family"),
+    ("detached", "single_family"),
+    ("apartment", "condo"),
+    ("row house", "townhouse"),
+    ("duplex", "multi_family"),
+]
+PROPERTY_IDS = [word for word, _ in PROPERTY_WORDS]
+
+
+def _intake_json_with(**fields) -> str:
+    """VALID_INTAKE_JSON with the given fields replaced."""
+    return json.dumps({**json.loads(VALID_INTAKE_JSON), **fields})
+
 
 # ---------- happy path ----------
 def test_intake_agent_extracts_year_built():
@@ -95,6 +120,43 @@ def test_intake_agent_does_not_mutate_raw_application():
 
 def test_intake_agent_complete_application_has_no_missing_fields():
     assert intake_agent(RAW_APP, llm=FakeLLM([VALID_INTAKE_JSON]))["missing_fields"] == []
+
+
+def test_intake_agent_accepts_json_inside_code_fence():
+    # Real Claude often wraps its JSON answer in a markdown code fence.
+    fenced = "```json\n" + VALID_INTAKE_JSON + "\n```"
+
+    result = intake_agent(RAW_APP, llm=FakeLLM([fenced]))
+
+    assert result["year_built"] == 2015
+
+
+def test_intake_agent_accepts_json_after_leading_text():
+    # Real Claude sometimes puts a sentence before its JSON answer.
+    with_preamble = "Here is the JSON:\n" + VALID_INTAKE_JSON
+
+    result = intake_agent(RAW_APP, llm=FakeLLM([with_preamble]))
+
+    assert result["year_built"] == 2015
+
+
+# ---------- normalization ----------
+@pytest.mark.parametrize(("word", "expected"), CONSTRUCTION_WORDS, ids=CONSTRUCTION_IDS)
+def test_intake_agent_maps_everyday_construction_words(word, expected):
+    llm = FakeLLM([_intake_json_with(construction_type=word)])
+
+    result = intake_agent(RAW_APP, llm=llm)
+
+    assert result["construction_type"] == expected
+
+
+@pytest.mark.parametrize(("word", "expected"), PROPERTY_WORDS, ids=PROPERTY_IDS)
+def test_intake_agent_maps_everyday_property_words(word, expected):
+    llm = FakeLLM([_intake_json_with(property_type=word)])
+
+    result = intake_agent(RAW_APP, llm=llm)
+
+    assert result["property_type"] == expected
 
 
 # ---------- missing fields ----------

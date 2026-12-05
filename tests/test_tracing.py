@@ -134,6 +134,23 @@ def test_tracer_step_without_llm_call_logs_zero_tokens(tmp_path):
     assert (line["input_tokens"], line["output_tokens"], line["model"]) == (0, 0, None)
 
 
+def test_tracer_step_without_llm_call_logs_zero_cost(tmp_path):
+    # No LLM call costs nothing: 0, not unknown (null).
+    Tracer(tmp_path).run(
+        case_id="APP-001",
+        step=4,
+        agent="recommendation",
+        attempt=1,
+        inputs={"x": 1},
+        llm=FakeLLM([]),
+        call=lambda llm: {"decision": "refer"},
+    )
+
+    line = json.loads((tmp_path / "APP-001.jsonl").read_text().splitlines()[0])
+
+    assert line["cost_usd"] == 0
+
+
 # ---------- cost ----------
 def test_tracer_cost_is_tokens_times_prices(tmp_path):
     # USD per token. FakeLLM reports 10 input and 5 output tokens: 10 * 0.001 + 5 * 0.002.
