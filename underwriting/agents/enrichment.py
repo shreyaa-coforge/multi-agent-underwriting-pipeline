@@ -5,6 +5,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from underwriting.agents._json import parse_llm_json
 from underwriting.llm.base import InvalidLLMOutputError, LLMClient
 from underwriting.models import EnrichmentOutput
 
@@ -21,7 +22,8 @@ Write a short summary (two or three sentences) of the findings that matter for r
 claims, roof age, construction, hazards, credit, inspection findings, data gaps, and any
 disagreement between the application and the records. Use only the findings given.
 
-Return JSON only: {"summary": "..."}"""
+Return JSON only: {"summary": "..."}
+Return only one raw JSON object. No markdown, no code fences, no text before or after it."""
 
 
 def enrichment_agent(
@@ -42,10 +44,7 @@ def enrichment_agent(
     )
     user = f"<findings>\n{json.dumps(findings, indent=2)}\n</findings>"
     response = llm.complete(SYSTEM_PROMPT, user)
-    try:
-        answer = json.loads(response.text)
-    except json.JSONDecodeError as error:
-        raise InvalidLLMOutputError(f"Enrichment answer is not valid JSON: {error}") from error
+    answer = parse_llm_json(response.text)
     if not isinstance(answer, dict) or "summary" not in answer:
         raise InvalidLLMOutputError("Enrichment answer is not a JSON object with a summary")
     try:
