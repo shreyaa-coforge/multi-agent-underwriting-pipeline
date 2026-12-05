@@ -1,9 +1,11 @@
-"""Model prices for trace cost_usd (DESIGN.md 6.2, 9, 10). Scripts pass Tracer(prices=PRICES)."""
+"""Per-token prices in USD, entered by hand from the official pricing pages.
 
-# Maps a model or deployment name, as it appears in LLMResponse.model, to its price in
-# USD per token: {"input": ..., "output": ...}. A price page quoting USD per million tokens
-# is divided by 1_000_000.
-#
-# Left empty on purpose: the owner fills it in from the official Anthropic / Azure AI Foundry
-# and OpenAI price pages. Until then, cost_usd in the trace is null (unknown), never a guess.
-PRICES: dict[str, dict[str, float]] = {}
+Claude Opus 5.5 (Azure Foundry, billed at Anthropic's per-token rates): $4 / MTok input, $20 / MTok output
+OpenAI gpt-6-luna: $0.10 / MTok input, $0.50 / MTok output
+Keys must match CLAUDE_MODEL and OPENAI_MODEL in .env exactly.
+"""
+
+PRICES: dict[str, dict[str, float]] = {
+    "claude-opus-5-5-fast": {"input": 4 / 1_000_000, "output": 20 / 1_000_000},
+    "gpt-6-luna": {"input": 0.10 / 1_000_000, "output": 0.50 / 1_000_000},
+}
