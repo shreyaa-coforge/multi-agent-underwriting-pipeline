@@ -97,6 +97,15 @@ def test_intake_agent_complete_application_has_no_missing_fields():
     assert intake_agent(RAW_APP, llm=FakeLLM([VALID_INTAKE_JSON]))["missing_fields"] == []
 
 
+def test_intake_agent_accepts_json_inside_code_fence():
+    # Real Claude often wraps its JSON answer in a markdown code fence.
+    fenced = "```json\n" + VALID_INTAKE_JSON + "\n```"
+
+    result = intake_agent(RAW_APP, llm=FakeLLM([fenced]))
+
+    assert result["year_built"] == 2015
+
+
 # ---------- missing fields ----------
 @pytest.mark.parametrize("field", REQUIRED_INTAKE_FIELDS, ids=REQUIRED_INTAKE_FIELDS)
 def test_intake_agent_null_required_field_is_in_missing_fields(field):
